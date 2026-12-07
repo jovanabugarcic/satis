@@ -50,7 +50,9 @@ Color _deadlineColor(DateTime dueDate, {required bool isCompleted}) {
 }
 
 class ObligationsScreen extends StatefulWidget { //stanje se menja po oznacavanju obaveza
-  const ObligationsScreen({super.key});
+  const ObligationsScreen({required this.bottomNavigationBar, super.key});
+
+  final Widget bottomNavigationBar;
 
   @override
   State<ObligationsScreen> createState() => _ObligationsScreenState();
@@ -192,6 +194,7 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
     final filteredObligations = _filteredObligations;
 
     return Scaffold(
+      bottomNavigationBar: widget.bottomNavigationBar,
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showObligationDialog(),
         icon: const Icon(Icons.add),
@@ -532,3 +535,7 @@ class _Obligation {
   final DateTime dueDate;
   bool isCompleted;
 }
+
+
+
+

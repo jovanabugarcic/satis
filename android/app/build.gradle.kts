@@ -47,3 +47,18 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// Gradle builds outside OneDrive. Flutter installs artifacts from the project's build directory.
+val publishFlutterArtifacts by tasks.registering(Copy::class) {
+    from(layout.buildDirectory.dir("outputs")) {
+        include("flutter-apk/*.apk", "bundle/**/*.aab")
+    }
+    into(rootProject.layout.projectDirectory.dir("../build/app/outputs"))
+}
+
+androidComponents.onVariants { variant ->
+    val taskSuffix = variant.name.replaceFirstChar { it.uppercaseChar() }
+    tasks.matching { it.name == "assemble$taskSuffix" || it.name == "bundle$taskSuffix" }.configureEach {
+        finalizedBy(publishFlutterArtifacts)
+    }
+}

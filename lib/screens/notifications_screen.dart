@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import '../core/theme/satis_palette.dart';
 
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({super.key});
+  const NotificationsScreen({required this.onOpenObligations, required this.bottomNavigationBar, super.key});
+
+  final VoidCallback onOpenObligations;
+  final Widget bottomNavigationBar;
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
@@ -13,9 +16,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   final List<_AppNotification> _notifications = [ //lista obaveštenja koja se prikazuju na ekranu
     _AppNotification(
       title: 'Rok se približava',
-      message: 'Pregled literature treba da završiš do 25. novembra.',
+      message: 'Pregled literature treba da završiš uskoro.',
       timeLabel: 'Danas',
       icon: Icons.schedule_outlined,
+      opensObligations: true,
     ),
     _AppNotification(
       title: 'Nova povratna informacija',
@@ -57,6 +61,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
+      bottomNavigationBar: widget.bottomNavigationBar,
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
@@ -84,7 +89,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             for (final notification in _notifications) ...[
               _NotificationCard(
                 notification: notification,
-                onTap: () => _markAsRead(notification),
+                onTap: () {
+                  _markAsRead(notification);
+                  if (notification.opensObligations) {
+                    widget.onOpenObligations();
+                  }
+                },
               ),
               const SizedBox(height: 10),
             ],
@@ -171,6 +181,7 @@ class _AppNotification {
     required this.message,
     required this.timeLabel,
     required this.icon,
+    this.opensObligations = false,
     this.isRead = false,
   });
 
@@ -178,5 +189,10 @@ class _AppNotification {
   final String message;
   final String timeLabel;
   final IconData icon;
+  final bool opensObligations;
   bool isRead;
 }
+
+
+
+

@@ -2,18 +2,28 @@ import 'package:flutter/material.dart';
 import '../core/theme/satis_palette.dart';
 
 class StudentDashboardScreen extends StatelessWidget {
-  const StudentDashboardScreen({super.key});
+  const StudentDashboardScreen({
+    required this.onOpenNotifications,
+    required this.onOpenObligations,
+    required this.bottomNavigationBar,
+    super.key,
+  });
+
+  final VoidCallback onOpenNotifications;
+  final VoidCallback onOpenObligations;
+  final Widget bottomNavigationBar;
 
   @override
   Widget build(BuildContext context) {//pomocu context-a se pristupa temama i stilovima aplikacije, a zatim se kreira Scaffold koji sadrži SafeArea i SingleChildScrollView za prikaz sadržaja ekrana
     return Scaffold(
+      bottomNavigationBar: bottomNavigationBar,
       body: SafeArea(//SafeArea je widget koji osigurava da sadržaj ekrana ne bude preklopljen status barom, notch-om ili drugim sistemskim elementima
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const _BrandHeader(),
+              _BrandHeader(onOpenNotifications: onOpenNotifications),
               const SizedBox(height: 28),
               Text(
                 'Master rad · UX psihologija',
@@ -37,7 +47,7 @@ class StudentDashboardScreen extends StatelessWidget {
               const SizedBox(height: 22),
               const _StatusPanel(),
               const SizedBox(height: 12),
-              const _NextStepPanel(),
+              _NextStepPanel(onTap: onOpenObligations),
               const SizedBox(height: 26),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -61,7 +71,9 @@ class StudentDashboardScreen extends StatelessWidget {
 }
 
 class _BrandHeader extends StatelessWidget { //gornji deo ekrana sa logom i notifikacijama
-  const _BrandHeader();
+  const _BrandHeader({required this.onOpenNotifications});
+
+  final VoidCallback onOpenNotifications;
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +90,7 @@ class _BrandHeader extends StatelessWidget { //gornji deo ekrana sa logom i noti
         ),
         const Spacer(),
         IconButton(
-          onPressed: () {},
+          onPressed: onOpenNotifications,
           tooltip: 'Obaveštenja',
           icon: const Icon(Icons.notifications_none),
         ),
@@ -140,26 +152,31 @@ class _StatusPanel extends StatelessWidget {//prikazuje status rada sa informaci
 }
 
 class _NextStepPanel extends StatelessWidget { //prikazuje sledeći korak sa informacijama o obavezama i linkom za otvaranje poglavlja
-  const _NextStepPanel();
+  const _NextStepPanel({required this.onTap});
+
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: SatisPalette.apricot,
+    return Material(
+      color: SatisPalette.apricot,
+      borderRadius: BorderRadius.circular(22),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(22),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Sledeći korak', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: SatisPalette.ink)),
-          const SizedBox(height: 5),
-          Text('3 obavezne izmene u poglavlju Rezultati', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 10),
-          Text('Otvori poglavlje  →', style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-        ],
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Sledeći korak', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: SatisPalette.ink)),
+              const SizedBox(height: 5),
+              Text('3 obavezne izmene u poglavlju Rezultati', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 10),
+              Text('Otvori poglavlje  →', style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -198,3 +215,5 @@ class _ChapterRow extends StatelessWidget {//prikazuje red sa informacijama o po
     );
   }
 }
+
+
