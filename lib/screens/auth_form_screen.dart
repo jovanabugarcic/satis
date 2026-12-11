@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/satis_palette.dart';
-import '../navigation/satis_shell.dart';
 import '../services/demo_auth_service.dart';
 
 class AuthFormScreen extends StatefulWidget {
-  const AuthFormScreen({required this.isRegistration, super.key});
+  const AuthFormScreen({
+    required this.auth,
+    required this.isRegistration,
+    super.key,
+  });
+
+  final DemoAuthService auth;
 
   final bool isRegistration;
 
@@ -80,12 +85,12 @@ class _AuthFormScreenState extends State<AuthFormScreen> {
     }
 
     final result = _isRegistration
-        ? DemoAuthService.register(
+        ? widget.auth.register(
             name: _nameController.text,
             email: _emailController.text,
             password: _passwordController.text,
           )
-        : DemoAuthService.signIn(
+        : widget.auth.signIn(
             email: _emailController.text,
             password: _passwordController.text,
           );
@@ -101,19 +106,10 @@ class _AuthFormScreenState extends State<AuthFormScreen> {
       return;
     }
 
-    final messenger = ScaffoldMessenger.of(context);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(result.message),
-          backgroundColor: SatisPalette.closedText,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => const SatisShell()),
-    );
+    final user = result.user;
+    if (user == null) return;
+    _showMessage(result.message, success: true);
+    Navigator.of(context).pop(user);
   }
 
   @override

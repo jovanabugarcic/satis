@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/satis_palette.dart';
+import '../models/student_work.dart';
 
 enum _ObligationFilter { all, active, completed }
 
@@ -50,8 +51,13 @@ Color _deadlineColor(DateTime dueDate, {required bool isCompleted}) {
 }
 
 class ObligationsScreen extends StatefulWidget { //stanje se menja po oznacavanju obaveza
-  const ObligationsScreen({required this.bottomNavigationBar, super.key});
+  const ObligationsScreen({
+    required this.work,
+    required this.bottomNavigationBar,
+    super.key,
+  });
 
+  final StudentWork work;
   final Widget bottomNavigationBar;
 
   @override
@@ -69,37 +75,15 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
     'Odbrana',
   ];
 
-  final List<_Obligation> _obligations = [ //lista obaveza koje se prikazuju na ekranu
-    _Obligation(
-      title: 'Dovršiti pregled literature',
-      category: 'Literatura',
-      dueDate: DateUtils.dateOnly(DateTime.now().add(const Duration(days: 1))),
-    ),
-    _Obligation(
-      title: 'Poslati metodologiju mentoru',
-      category: 'Mentor',
-      dueDate: DateUtils.dateOnly(DateTime.now().add(const Duration(days: 3))),
-    ),
-    _Obligation(
-      title: 'Uneti komentare za rezultate',
-      category: 'Rezultati',
-      dueDate: DateUtils.dateOnly(DateTime.now().add(const Duration(days: 7))),
-      isCompleted: true,
-    ),
-    _Obligation(
-      title: 'Pripremiti plan odbrane',
-      category: 'Odbrana',
-      dueDate: DateUtils.dateOnly(DateTime.now().add(const Duration(days: 14))),
-    ),
-  ];
+  List<Obligation> get _obligations => widget.work.obligations;
 
   int get _completedCount => //prebrojava zavrsene zadatke
       _obligations.where((obligation) => obligation.isCompleted).length;
 
   int get _activeCount => _obligations.length - _completedCount; //broji aktivne obaveze
 
-  List<_Obligation> get _filteredObligations { //vraca listu obaveza za odgovarajuci filter
-    List<_Obligation> filteredObligations;
+  List<Obligation> get _filteredObligations { //vraca listu obaveza za odgovarajuci filter
+    List<Obligation> filteredObligations;
 
     switch (_selectedFilter) {
       case _ObligationFilter.active:
@@ -133,13 +117,14 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
     });
   }
 
-  void _setCompleted(_Obligation obligation, bool isCompleted) { //menja stanje obaveze na zavrsenu, ekran se opet azurira posle
-    setState(() {
-      obligation.isCompleted = isCompleted;
-    });
+  void _setCompleted(Obligation obligation, bool isCompleted) {
+    widget.work.updateObligation(
+      obligation,
+      obligation.copyWith(isCompleted: isCompleted),
+    );
   }
 
-  Future<void> _confirmDeleteObligation(_Obligation obligation) async { //metoda za brisanje obaveze
+  Future<void> _confirmDeleteObligation(Obligation obligation) async { //metoda za brisanje obaveze
     final shouldDelete = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -160,13 +145,11 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
 
     if (shouldDelete != true || !mounted) return; //!mounted — ekran je u međuvremenu zatvoren ili uklonjen iz aplikacije
 
-    setState(() {
-      _obligations.remove(obligation); //uklanja obavezu iz liste i ekran se ponovo renderuje
-    });
+    widget.work.removeObligation(obligation);
   }
 
-  Future<void> _showObligationDialog({_Obligation? obligation}) async { //Future<void> znači da metoda obavlja posao koji traje neko vreme, ali na kraju ne vraća vrednost pozivaocu.
-    final changedObligation = await showDialog<_Obligation>(
+  Future<void> _showObligationDialog({Obligation? obligation}) async { //Future<void> znači da metoda obavlja posao koji traje neko vreme, ali na kraju ne vraća vrednost pozivaocu.
+    final changedObligation = await showDialog<Obligation>(
       context: context,
       builder: (context) => _ObligationFormDialog(
         categories: _categories,
@@ -176,16 +159,11 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
 
     if (changedObligation == null || !mounted) return;
 
-    setState(() {
-      if (obligation == null) {
-        _obligations.insert(0, changedObligation);//pocetak liste
-      } else {
-        final index = _obligations.indexOf(obligation); //nalazi indeks obaveze koja je izmenjena u listi obaveza, i zamenjuje je novom obavezom
-        if (index != -1) { //proverava da li je obaveza i dalje u listi, jer je mogla biti obrisana dok je dijalog bio otvoren
-          _obligations[index] = changedObligation;
-        }
-      }
-    });
+    if (obligation == null) {
+      widget.work.addObligation(changedObligation);
+    } else {
+      widget.work.updateObligation(obligation, changedObligation);
+    }
   }
 
   @override
@@ -202,7 +180,7 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 96),
           children: [
             Text('Obaveze', style: textTheme.headlineSmall),
             const SizedBox(height: 6),
@@ -295,7 +273,7 @@ class _ObligationFormDialog extends StatefulWidget {
   });
 
   final List<String> categories;
-  final _Obligation? obligation;
+  final Obligation? obligation;
 
   @override
   State<_ObligationFormDialog> createState() => _ObligationFormDialogState();
@@ -338,7 +316,7 @@ class _ObligationFormDialogState extends State<_ObligationFormDialog> {
 
     FocusScope.of(context).unfocus();
     Navigator.of(context).pop(
-      _Obligation(
+      Obligation(
         title: _titleController.text.trim(),
         category: _selectedCategory,
         dueDate: _selectedDate,
@@ -366,6 +344,7 @@ class _ObligationFormDialogState extends State<_ObligationFormDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       title: Text(_isEditing ? 'Izmeni obavezu' : 'Nova obaveza'),
       content: Form(
         key: _formKey,
@@ -442,7 +421,7 @@ class _ObligationCard extends StatelessWidget {
     required this.onDelete,
   });
 
-  final _Obligation obligation;
+  final Obligation obligation;
   final ValueChanged<bool> onChanged;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
@@ -521,21 +500,3 @@ class _ObligationCard extends StatelessWidget {
     );
   }
 }
-
-class _Obligation {
-  _Obligation({
-    required this.title,
-    required this.category,
-    required this.dueDate,
-    this.isCompleted = false,
-  });
-
-  final String title;
-  final String category;
-  final DateTime dueDate;
-  bool isCompleted;
-}
-
-
-
-

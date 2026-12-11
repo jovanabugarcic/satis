@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/satis_palette.dart';
+import '../models/student_work.dart';
 
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({required this.onOpenObligations, required this.bottomNavigationBar, super.key});
+  const NotificationsScreen({
+    required this.onOpenObligations,
+    required this.bottomNavigationBar,
+    this.work,
+    super.key,
+  });
 
+  final StudentWork? work;
   final VoidCallback onOpenObligations;
   final Widget bottomNavigationBar;
 
@@ -40,7 +47,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   int get _unreadCount => //prebrojava neprocitana obavestenja
       _notifications.where((notification) => !notification.isRead).length;
 
-  void _markAsRead(_AppNotification notification) { 
+  void _markAsRead(_AppNotification notification) {
     if (notification.isRead) return; //ako je obavestenje vec procitano, ne radi nista
 
     setState(() {
@@ -59,6 +66,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final work = widget.work;
 
     return Scaffold(
       bottomNavigationBar: widget.bottomNavigationBar,
@@ -68,39 +76,89 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           children: [
             Text('Obaveštenja', style: textTheme.headlineSmall),
             const SizedBox(height: 6),
-            Text(
-              _unreadCount == 0
-                  ? 'Pročitala si sva obaveštenja.'
-                  : 'Imaš $_unreadCount nepročitanih obaveštenja.',
-              style: textTheme.bodyMedium?.copyWith(
-                color: SatisPalette.mutedText,
+            if (work != null)
+              _MentorFeedback(comments: work.comments)
+            else ...[
+              Text(
+                _unreadCount == 0
+                    ? 'Pročitala si sva obaveštenja.'
+                    : 'Imaš $_unreadCount nepročitanih obaveštenja.',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: SatisPalette.mutedText,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: _unreadCount == 0 ? null : _markAllAsRead,
-                icon: const Icon(Icons.done_all),
-                label: const Text('Označi sve kao pročitano'),
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: _unreadCount == 0 ? null : _markAllAsRead,
+                  icon: const Icon(Icons.done_all),
+                  label: const Text('Označi sve kao pročitano'),
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            for (final notification in _notifications) ...[
-              _NotificationCard(
-                notification: notification,
-                onTap: () {
-                  _markAsRead(notification);
-                  if (notification.opensObligations) {
-                    widget.onOpenObligations();
-                  }
-                },
-              ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
+              for (final notification in _notifications) ...[
+                _NotificationCard(
+                  notification: notification,
+                  onTap: () {
+                    _markAsRead(notification);
+                    if (notification.opensObligations) {
+                      widget.onOpenObligations();
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
+              ],
             ],
           ],
         ),
       ),
+    );
+  }
+}
+
+class _MentorFeedback extends StatelessWidget {
+  const _MentorFeedback({required this.comments});
+
+  final List<MentorComment> comments;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    if (comments.isEmpty) {
+      return Text('Još nema komentara mentora.', style: theme.bodyMedium);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Komentari mentora', style: theme.titleMedium),
+        const SizedBox(height: 12),
+        for (final comment in comments)
+          Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(comment.authorName, style: theme.titleMedium),
+                  if (comment.submissionVersion case final version?) ...[
+                    const SizedBox(height: 4),
+                    Text('Verzija rada $version', style: theme.bodySmall),
+                  ],
+                  const SizedBox(height: 6),
+                  Text(comment.text, style: theme.bodyMedium),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${comment.createdAt.day}. ${comment.createdAt.month}. ${comment.createdAt.year}.',
+                    style: theme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -192,7 +250,3 @@ class _AppNotification {
   final bool opensObligations;
   bool isRead;
 }
-
-
-
-

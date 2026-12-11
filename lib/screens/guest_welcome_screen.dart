@@ -1,27 +1,18 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/satis_palette.dart';
-import '../navigation/satis_shell.dart';
-import 'auth_form_screen.dart';
 
 class GuestWelcomeScreen extends StatelessWidget {
-  const GuestWelcomeScreen({super.key});
+  const GuestWelcomeScreen({
+    required this.onSignIn,
+    required this.onRegister,
+    required this.onContinueAsGuest,
+    super.key,
+  });
 
-  void _continueAsGuest(BuildContext context) {
-    Navigator.of(context).pushReplacement( //otvara novi ekran i uklanja trenutni ekran iz navigacionog steka, tako da korisnik ne može da se vrati na prethodni ekran pritiskom na dugme za povratak.
-      MaterialPageRoute<void>(
-        builder: (context) => const SatisShell(), //usmerava korisnika na SatisShell ekran, koji je glavni ekran aplikacije za studente.
-      ),
-    );
-  }
-
-  void _openAuthForm(BuildContext context, {required bool isRegistration}) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) => AuthFormScreen(isRegistration: isRegistration),
-      ),
-    );
-  }
+  final VoidCallback onSignIn;
+  final VoidCallback onRegister;
+  final VoidCallback onContinueAsGuest;
 
   @override
   Widget build(BuildContext context) {
@@ -82,7 +73,7 @@ class GuestWelcomeScreen extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
-                  onPressed: () => _openAuthForm(context, isRegistration: false),
+                  onPressed: onSignIn,
                   child: const Text('Prijavi se'),
                 ),
               ),
@@ -90,14 +81,14 @@ class GuestWelcomeScreen extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton(
-                  onPressed: () => _openAuthForm(context, isRegistration: true),
+                  onPressed: onRegister,
                   child: const Text('Napravi nalog'),
                 ),
               ),
               const SizedBox(height: 8),
               Center(
                 child: TextButton(
-                  onPressed: () => _continueAsGuest(context),
+                  onPressed: onContinueAsGuest,
                   child: const Text('Nastavi kao gost'),
                 ),
               ),
