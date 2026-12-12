@@ -343,26 +343,42 @@ class _VersionNote extends StatelessWidget {
           ),
           if (response case final choice?)
             Text(choice.label, style: theme.bodySmall),
-          if (onRespond != null)
-            Wrap(
-              spacing: 8,
-              children: [
-                FilterChip(
-                  label: const Text('Primeni'),
-                  selected: response == SuggestionResponse.applied,
-                  onSelected: (selected) =>
-                      onRespond!(selected ? SuggestionResponse.applied : null),
-                ),
-                FilterChip(
-                  label: const Text('Zadrži svoje'),
-                  selected: response == SuggestionResponse.kept,
-                  onSelected: (selected) =>
-                      onRespond!(selected ? SuggestionResponse.kept : null),
-                ),
-              ],
-            ),
+          if (onRespond case final onChanged?)
+            ThesisSuggestionActions(response: response, onChanged: onChanged),
         ],
       ),
+    );
+  }
+}
+
+class ThesisSuggestionActions extends StatelessWidget {
+  const ThesisSuggestionActions({
+    required this.response,
+    required this.onChanged,
+    super.key,
+  });
+
+  final SuggestionResponse? response;
+  final ValueChanged<SuggestionResponse?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      children: [
+        FilterChip(
+          label: const Text('Primeni'),
+          selected: response == SuggestionResponse.applied,
+          onSelected: (selected) =>
+              onChanged(selected ? SuggestionResponse.applied : null),
+        ),
+        FilterChip(
+          label: const Text('Zadrži svoje'),
+          selected: response == SuggestionResponse.kept,
+          onSelected: (selected) =>
+              onChanged(selected ? SuggestionResponse.kept : null),
+        ),
+      ],
     );
   }
 }
@@ -398,7 +414,7 @@ class CriterionReviewResults extends StatelessWidget {
           if (submission.correctionNotes[entry.key] case final note?)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: _CorrectionNote(
+              child: ThesisCorrectionNote(
                 criterion: entry.key,
                 note: note,
                 isDone: chapter.isCorrectionDone(submission.version, entry.key),
@@ -423,8 +439,9 @@ class CriterionReviewResults extends StatelessWidget {
   }
 }
 
-class _CorrectionNote extends StatelessWidget {
-  const _CorrectionNote({
+class ThesisCorrectionNote extends StatelessWidget {
+  const ThesisCorrectionNote({
+    super.key,
     required this.criterion,
     required this.note,
     required this.isDone,

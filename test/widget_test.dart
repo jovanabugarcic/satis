@@ -52,38 +52,100 @@ Future<void> confirmSignOut(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('guest can open the demo and go back to welcome', (tester) async {
-    await tester.pumpWidget(const SatisApp());
+  testWidgets(
+    'demo shows only the example flow, verifies required work and resets',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(const SatisApp());
 
-    await tapAndSettle(tester, find.text('Nastavi kao gost'));
-    expect(find.text('Pregled'), findsOneWidget);
-    await tapAndSettle(tester, find.text('Obaveze'));
-    expect(find.text('Dovršiti pregled literature'), findsOneWidget);
-    await tapAndSettle(tester, find.text('Pregled'));
-    await tapAndSettle(tester, find.byTooltip('Povratak na početni ekran'));
-    expect(find.text('Nastavi kao gost'), findsOneWidget);
-  });
+      void expectNoStudentTabs() {
+        expect(find.text('Obaveze'), findsNothing);
+        expect(find.text('Obaveštenja'), findsNothing);
+      }
 
-  testWidgets('guest can sign in from the overview', (tester) async {
-    await tester.pumpWidget(const SatisApp());
-    await tapAndSettle(tester, find.text('Nastavi kao gost'));
+      await tapAndSettle(tester, find.text('Isprobaj demo'));
+      expect(find.text('Rezultati'), findsOneWidget);
+      expect(find.text('Probno poglavlje bez naloga'), findsOneWidget);
+      expect(find.text('Dogovor o kriterijumima'), findsOneWidget);
+      expectNoStudentTabs();
+      await tapAndSettle(tester, find.text('Potvrdi kriterijume'));
 
-    final signInIcon = find.byTooltip('Prijavi se');
-    await tapAndSettle(tester, signInIcon);
-    expect(find.text('Dobro došla nazad'), findsOneWidget);
+      final outcome = find.widgetWithText(
+        FilledButton,
+        'Prikaži ishod primera',
+      );
+      expect(find.text('Mentorski pregled'), findsOneWidget);
+      expectNoStudentTabs();
+      expect(tester.widget<FilledButton>(outcome).onPressed, isNull);
+      await tapAndSettle(tester, find.text('Zadrži svoje'));
+      expect(tester.widget<FilledButton>(outcome).onPressed, isNull);
+      await tapAndSettle(tester, find.text('Označi kao urađeno'));
+      expect(tester.widget<FilledButton>(outcome).onPressed, isNotNull);
+      await tapAndSettle(tester, find.text('Poništi oznaku'));
+      expect(tester.widget<FilledButton>(outcome).onPressed, isNull);
+      await tapAndSettle(tester, find.text('Označi kao urađeno'));
+      await tapAndSettle(tester, outcome);
 
-    await tapAndSettle(tester, find.text('Nazad'));
-    expect(find.text('Master rad · UX psihologija'), findsOneWidget);
-    expect(signInIcon, findsOneWidget);
+      expect(find.text('Poglavlje je zatvoreno'), findsOneWidget);
+      expect(find.text('3/3 kriterijuma ispunjeno'), findsOneWidget);
+      expect(find.text('Zadržana je prethodna formulacija.'), findsOneWidget);
+      expectNoStudentTabs();
+      await tapAndSettle(tester, find.text('Ponovi demo'));
+      expect(find.text('Dogovor o kriterijumima'), findsOneWidget);
+      await tapAndSettle(tester, find.text('Potvrdi kriterijume'));
+      expect(tester.widget<FilledButton>(outcome).onPressed, isNull);
+      expect(
+        tester
+            .widget<FilterChip>(find.widgetWithText(FilterChip, 'Zadrži svoje'))
+            .selected,
+        isFalse,
+      );
+      await tapAndSettle(tester, find.text('Označi kao urađeno'));
+      await tapAndSettle(tester, outcome);
+      expect(find.text('Poglavlje je zatvoreno'), findsOneWidget);
+      expect(find.text('Zadržana je prethodna formulacija.'), findsNothing);
 
-    await signIn(
-      tester,
-      DemoAuthService.demoStudentEmail,
-      entryPoint: signInIcon,
-    );
-    expect(find.text('Jovana Petrović'), findsOneWidget);
-    expect(signInIcon, findsNothing);
-  });
+      await tapAndSettle(tester, find.byTooltip('Povratak na početni ekran'));
+      expect(find.text('Isprobaj demo'), findsOneWidget);
+      await tapAndSettle(tester, find.text('Isprobaj demo'));
+      expect(find.text('Dogovor o kriterijumima'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'demo keeps progress when sign-in is canceled and closes after sign-in',
+    (tester) async {
+      await tester.pumpWidget(const SatisApp());
+      await tapAndSettle(tester, find.text('Isprobaj demo'));
+      await tapAndSettle(tester, find.text('Potvrdi kriterijume'));
+      await tapAndSettle(tester, find.text('Primeni'));
+
+      final signInButton = find.widgetWithText(TextButton, 'Prijavi se');
+      await tapAndSettle(tester, signInButton);
+      expect(find.text('Dobro došla nazad'), findsOneWidget);
+      await tapAndSettle(tester, find.text('Nazad'));
+      expect(find.text('Mentorski pregled'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilterChip>(find.widgetWithText(FilterChip, 'Primeni'))
+            .selected,
+        isTrue,
+      );
+
+      await signIn(
+        tester,
+        DemoAuthService.demoStudentEmail,
+        entryPoint: signInButton,
+      );
+      expect(find.text('Jovana Petrović'), findsOneWidget);
+      expect(find.text('Obaveze'), findsOneWidget);
+      expect(find.text('Obaveštenja'), findsOneWidget);
+      expect(find.text('Satis demo'), findsNothing);
+    },
+  );
 
   testWidgets('role-based sign-in opens each home and supports sign-out', (
     tester,
@@ -99,7 +161,7 @@ void main() {
     expect(find.text('Potvrdi odjavu'), findsNothing);
     expect(find.text('Jovana Petrović'), findsOneWidget);
     await confirmSignOut(tester);
-    expect(find.text('Nastavi kao gost'), findsOneWidget);
+    expect(find.text('Isprobaj demo'), findsOneWidget);
 
     await signIn(tester, DemoAuthService.demoMentorEmail);
     expect(find.text('Dodeljeni studenti'), findsOneWidget);
@@ -112,7 +174,7 @@ void main() {
     await tester.scrollUntilVisible(find.text('Tvoj nalog'), 200);
     expect(find.text('Tvoj nalog'), findsOneWidget);
     await confirmSignOut(tester);
-    expect(find.text('Nastavi kao gost'), findsOneWidget);
+    expect(find.text('Isprobaj demo'), findsOneWidget);
   });
 
   testWidgets(

@@ -12,10 +12,9 @@ class StudentDashboardScreen extends StatelessWidget {
   const StudentDashboardScreen({
     required this.work,
     required this.onExit,
-    this.onSignIn,
-    this.student,
-    this.thesisDocumentPicker,
-    this.workspace,
+    required this.student,
+    required this.thesisDocumentPicker,
+    required this.workspace,
     required this.onOpenNotifications,
     required this.onOpenObligations,
     required this.bottomNavigationBar,
@@ -23,11 +22,10 @@ class StudentDashboardScreen extends StatelessWidget {
   });
 
   final StudentWork work;
-  final DemoUser? student;
-  final ThesisDocumentPicker? thesisDocumentPicker;
-  final DemoWorkspace? workspace;
+  final DemoUser student;
+  final ThesisDocumentPicker thesisDocumentPicker;
+  final DemoWorkspace workspace;
   final VoidCallback onExit;
-  final VoidCallback? onSignIn;
   final VoidCallback onOpenNotifications;
   final VoidCallback onOpenObligations;
   final Widget bottomNavigationBar;
@@ -35,9 +33,6 @@ class StudentDashboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     //pomocu context-a se pristupa temama i stilovima aplikacije, a zatim se kreira Scaffold koji sadrži SafeArea i SingleChildScrollView za prikaz sadržaja ekrana
-    final student = this.student;
-    final pickDocument = thesisDocumentPicker;
-    final workspace = this.workspace;
     return Scaffold(
       bottomNavigationBar: bottomNavigationBar,
       body: SafeArea(
@@ -50,29 +45,20 @@ class StudentDashboardScreen extends StatelessWidget {
               _BrandHeader(
                 onOpenNotifications: onOpenNotifications,
                 onExit: onExit,
-                onSignIn: onSignIn,
-                exitTooltip: student == null
-                    ? 'Povratak na početni ekran'
-                    : 'Odjavi se',
               ),
               const SizedBox(height: 28),
-              if (student != null)
-                _StudentOverview(
+              _StudentOverview(
+                work: work,
+                name: student.name,
+                mentorName: workspace.mentorForStudent(student)?.name,
+                onOpenObligations: onOpenObligations,
+                submissionPanel: _StudentThesisWorkflow(
                   work: work,
-                  name: student.name,
-                  mentorName: workspace?.mentorForStudent(student)?.name,
-                  onOpenObligations: onOpenObligations,
-                  submissionPanel: pickDocument != null && workspace != null
-                      ? _StudentThesisWorkflow(
-                          work: work,
-                          student: student,
-                          workspace: workspace,
-                          pickDocument: pickDocument,
-                        )
-                      : null,
-                )
-              else
-                _GuestOverview(onOpenObligations: onOpenObligations),
+                  student: student,
+                  workspace: workspace,
+                  pickDocument: thesisDocumentPicker,
+                ),
+              ),
             ],
           ),
         ),
@@ -81,77 +67,12 @@ class StudentDashboardScreen extends StatelessWidget {
   }
 }
 
-class _GuestOverview extends StatelessWidget {
-  const _GuestOverview({required this.onOpenObligations});
-
-  final VoidCallback onOpenObligations;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Master rad · UX psihologija',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Preopterećenost izborom u onboardingu',
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        const SizedBox(height: 20),
-        const Row(
-          children: [
-            Expanded(
-              child: _Metric(value: '2/5', label: 'poglavlja'),
-            ),
-            SizedBox(width: 10),
-            Expanded(
-              child: _Metric(value: '3', label: 'obavezne'),
-            ),
-            SizedBox(width: 10),
-            Expanded(
-              child: _Metric(value: '38', label: 'dana'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 22),
-        const _StatusPanel(),
-        const SizedBox(height: 12),
-        _NextStepPanel(onTap: onOpenObligations),
-        const SizedBox(height: 26),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text('Poglavlja', style: Theme.of(context).textTheme.titleMedium),
-            Text('2 od 5', style: Theme.of(context).textTheme.bodySmall),
-          ],
-        ),
-        const SizedBox(height: 10),
-        const _ChapterRow(name: 'Uvod', progress: '5/5', closed: true),
-        const SizedBox(height: 8),
-        const _ChapterRow(name: 'Metod', progress: '4/4', closed: true),
-        const SizedBox(height: 8),
-        const _ChapterRow(name: 'Rezultati', progress: '2/5'),
-      ],
-    );
-  }
-}
-
 class _BrandHeader extends StatelessWidget {
   //gornji deo ekrana sa logom i notifikacijama
-  const _BrandHeader({
-    required this.onOpenNotifications,
-    required this.onExit,
-    required this.exitTooltip,
-    this.onSignIn,
-  });
+  const _BrandHeader({required this.onOpenNotifications, required this.onExit});
 
   final VoidCallback onOpenNotifications;
   final VoidCallback onExit;
-  final String exitTooltip;
-  final VoidCallback? onSignIn;
 
   @override
   Widget build(BuildContext context) {
@@ -174,15 +95,9 @@ class _BrandHeader extends StatelessWidget {
           tooltip: 'Obaveštenja',
           icon: const Icon(Icons.notifications_none),
         ),
-        if (onSignIn != null)
-          IconButton(
-            onPressed: onSignIn,
-            tooltip: 'Prijavi se',
-            icon: const Icon(Icons.login),
-          ),
         IconButton(
           onPressed: onExit,
-          tooltip: exitTooltip,
+          tooltip: 'Odjavi se',
           icon: const Icon(Icons.logout),
         ),
       ],
@@ -639,51 +554,9 @@ class _Metric extends StatelessWidget {
   }
 }
 
-class _StatusPanel extends StatelessWidget {
-  //prikazuje status rada sa informacijama o planu i roku
-  const _StatusPanel();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: SatisPalette.sage,
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Status rada',
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: SatisPalette.ink),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            'U planu',
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontSize: 20),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Rok 14. decembar · bez kašnjenja',
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: SatisPalette.ink),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _NextStepPanel extends StatelessWidget {
   //prikazuje sledeći korak sa informacijama o obavezama i linkom za otvaranje poglavlja
-  const _NextStepPanel({
-    required this.onTap,
-    this.title = '3 obavezne izmene u poglavlju Rezultati',
-  });
+  const _NextStepPanel({required this.onTap, required this.title});
 
   final VoidCallback onTap;
   final String title;
@@ -717,57 +590,6 @@ class _NextStepPanel extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _ChapterRow extends StatelessWidget {
-  //prikazuje red sa informacijama o poglavlju, uključujući naziv, napredak i status zatvorenosti
-  const _ChapterRow({
-    required this.name,
-    required this.progress,
-    this.closed = false,
-  });
-
-  final String name;
-  final String progress;
-  final bool closed;
-
-  @override
-  Widget build(BuildContext context) {
-    final background = closed
-        ? SatisPalette.closedBackground
-        : SatisPalette.surface;
-    final foreground = closed ? SatisPalette.closedText : SatisPalette.ink;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            closed ? Icons.check_circle_outline : Icons.radio_button_unchecked,
-            color: closed ? SatisPalette.closedText : SatisPalette.mutedText,
-            size: 20,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              name,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: foreground),
-            ),
-          ),
-          Text(
-            progress,
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: foreground),
-          ),
-        ],
       ),
     );
   }

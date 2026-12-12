@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
 import 'core/theme/satis_theme.dart';
-import 'models/student_work.dart';
 import 'navigation/satis_shell.dart';
 import 'screens/admin_dashboard_screen.dart';
 import 'screens/auth_form_screen.dart';
 import 'screens/guest_welcome_screen.dart';
 import 'screens/mentor_dashboard_screen.dart';
+import 'screens/results_demo_screen.dart';
 import 'services/demo_auth_service.dart';
 import 'services/demo_workspace.dart';
 import 'services/thesis_document_picker.dart';
@@ -24,14 +24,14 @@ class _SatisAppState extends State<SatisApp> {
   final _auth = DemoAuthService();
   late final _workspace = DemoWorkspace(_auth);
   DemoUser? _user;
-  StudentWork? _guestWork;
 
   Future<void> _openAuthForm(
     BuildContext context, {
     required bool isRegistration,
   }) async {
     if (ModalRoute.of(context)?.isCurrent != true) return;
-    final user = await Navigator.of(context).push(
+    final navigator = Navigator.of(context);
+    final user = await navigator.push(
       MaterialPageRoute<DemoUser>(
         builder: (_) =>
             AuthFormScreen(auth: _auth, isRegistration: isRegistration),
@@ -39,15 +39,18 @@ class _SatisAppState extends State<SatisApp> {
     );
     if (!mounted || user == null) return;
 
-    _guestWork?.dispose();
-    setState(() {
-      _guestWork = null;
-      _user = user;
-    });
+    navigator.popUntil((route) => route.isFirst);
+    setState(() => _user = user);
   }
 
-  void _continueAsGuest() {
-    setState(() => _guestWork = StudentWork.demo());
+  void _openDemo(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (demoContext) => ResultsDemoScreen(
+          onSignIn: () => _openAuthForm(demoContext, isRegistration: false),
+        ),
+      ),
+    );
   }
 
   Future<void> _confirmSignOut(BuildContext context) async {
@@ -74,16 +77,11 @@ class _SatisAppState extends State<SatisApp> {
   }
 
   void _signOut() {
-    _guestWork?.dispose();
-    setState(() {
-      _user = null;
-      _guestWork = null;
-    });
+    setState(() => _user = null);
   }
 
   @override
   void dispose() {
-    _guestWork?.dispose();
     _workspace.dispose();
     super.dispose();
   }
@@ -114,16 +112,10 @@ class _SatisAppState extends State<SatisApp> {
       };
     }
 
-    void signIn() => _openAuthForm(context, isRegistration: false);
-    final guestWork = _guestWork;
-    if (guestWork != null) {
-      return SatisShell(work: guestWork, onExit: _signOut, onSignIn: signIn);
-    }
-
     return GuestWelcomeScreen(
-      onSignIn: signIn,
+      onSignIn: () => _openAuthForm(context, isRegistration: false),
       onRegister: () => _openAuthForm(context, isRegistration: true),
-      onContinueAsGuest: _continueAsGuest,
+      onShowDemo: () => _openDemo(context),
     );
   }
 

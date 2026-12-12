@@ -13,19 +13,17 @@ class SatisShell extends StatefulWidget {
   const SatisShell({
     required this.work,
     required this.onExit,
-    this.onSignIn,
-    this.student,
-    this.thesisDocumentPicker,
-    this.workspace,
+    required this.student,
+    required this.thesisDocumentPicker,
+    required this.workspace,
     super.key,
   });
 
   final StudentWork work;
   final VoidCallback onExit;
-  final VoidCallback? onSignIn;
-  final DemoUser? student;
-  final ThesisDocumentPicker? thesisDocumentPicker;
-  final DemoWorkspace? workspace;
+  final DemoUser student;
+  final ThesisDocumentPicker thesisDocumentPicker;
+  final DemoWorkspace workspace;
 
   @override
   State<SatisShell> createState() => _SatisShellState();
@@ -113,7 +111,6 @@ class _SatisShellState extends State<SatisShell> {
             workspace: widget.workspace,
             thesisDocumentPicker: widget.thesisDocumentPicker,
             onExit: widget.onExit,
-            onSignIn: widget.onSignIn,
             onOpenNotifications: () => setState(() => _selectedIndex = 2),
             onOpenObligations: () => setState(() => _selectedIndex = 1),
             bottomNavigationBar: navigationBar,
@@ -123,8 +120,7 @@ class _SatisShellState extends State<SatisShell> {
             bottomNavigationBar: navigationBar,
           ),
           NotificationsScreen(
-            work: widget.student == null ? null : widget.work,
-            onOpenObligations: () => setState(() => _selectedIndex = 1),
+            work: widget.work,
             bottomNavigationBar: navigationBar,
           ),
         ];

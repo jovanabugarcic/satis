@@ -6,13 +6,13 @@ class GuestWelcomeScreen extends StatelessWidget {
   const GuestWelcomeScreen({
     required this.onSignIn,
     required this.onRegister,
-    required this.onContinueAsGuest,
+    required this.onShowDemo,
     super.key,
   });
 
   final VoidCallback onSignIn;
   final VoidCallback onRegister;
-  final VoidCallback onContinueAsGuest;
+  final VoidCallback onShowDemo;
 
   @override
   Widget build(BuildContext context) {
@@ -63,7 +63,7 @@ class GuestWelcomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               Text(
-                'Organizuj rad na završnom radu, prati obaveze i uvek znaj koji je sledeći korak.',
+                'Dogovori kriterijume sa mentorom, pošalji verziju rada i vidi šta još treba ispraviti.',
                 style: textTheme.bodyMedium?.copyWith(
                   color: SatisPalette.mutedText,
                   fontSize: 16,
@@ -88,8 +88,8 @@ class GuestWelcomeScreen extends StatelessWidget {
               const SizedBox(height: 8),
               Center(
                 child: TextButton(
-                  onPressed: onContinueAsGuest,
-                  child: const Text('Nastavi kao gost'),
+                  onPressed: onShowDemo,
+                  child: const Text('Isprobaj demo'),
                 ),
               ),
             ],
