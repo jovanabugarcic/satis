@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/satis_palette.dart';
 import '../models/student_work.dart';
+import 'chapter_review_widgets.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({
@@ -20,7 +21,8 @@ class NotificationsScreen extends StatefulWidget {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
-  final List<_AppNotification> _notifications = [ //lista obaveštenja koja se prikazuju na ekranu
+  final List<_AppNotification> _notifications = [
+    //lista obaveštenja koja se prikazuju na ekranu
     _AppNotification(
       title: 'Rok se približava',
       message: 'Pregled literature treba da završiš uskoro.',
@@ -48,7 +50,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       _notifications.where((notification) => !notification.isRead).length;
 
   void _markAsRead(_AppNotification notification) {
-    if (notification.isRead) return; //ako je obavestenje vec procitano, ne radi nista
+    if (notification.isRead) return;
 
     setState(() {
       notification.isRead = true;
@@ -56,7 +58,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   void _markAllAsRead() {
-    setState(() { //flutter ponovo renderuje ekran sa novim stanjem, sve obavestenja se oznacavaju kao procitana
+    setState(() {
+      //flutter ponovo renderuje ekran sa novim stanjem, sve obavestenja se oznacavaju kao procitana
       for (final notification in _notifications) {
         notification.isRead = true;
       }
@@ -77,7 +80,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             Text('Obaveštenja', style: textTheme.headlineSmall),
             const SizedBox(height: 6),
             if (work != null)
-              _MentorFeedback(comments: work.comments)
+              _MentorFeedback(work: work)
             else ...[
               Text(
                 _unreadCount == 0
@@ -118,13 +121,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 }
 
 class _MentorFeedback extends StatelessWidget {
-  const _MentorFeedback({required this.comments});
+  const _MentorFeedback({required this.work});
 
-  final List<MentorComment> comments;
+  final StudentWork work;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
+    final comments = work.comments;
     if (comments.isEmpty) {
       return Text('Još nema komentara mentora.', style: theme.bodyMedium);
     }
@@ -145,7 +149,12 @@ class _MentorFeedback extends StatelessWidget {
                   Text(comment.authorName, style: theme.titleMedium),
                   if (comment.submissionVersion case final version?) ...[
                     const SizedBox(height: 4),
-                    Text('Verzija rada $version', style: theme.bodySmall),
+                    Text(
+                      '${work.chapterById(comment.chapterId)?.title ?? 'Završni rad'} · Verzija $version',
+                      style: theme.bodySmall,
+                    ),
+                    if (comment.category case final category?)
+                      ThesisFeedbackLabel(category: category),
                   ],
                   const SizedBox(height: 6),
                   Text(comment.text, style: theme.bodyMedium),
@@ -164,10 +173,7 @@ class _MentorFeedback extends StatelessWidget {
 }
 
 class _NotificationCard extends StatelessWidget {
-  const _NotificationCard({
-    required this.notification,
-    required this.onTap,
-  });
+  const _NotificationCard({required this.notification, required this.onTap});
 
   final _AppNotification notification;
   final VoidCallback onTap; //govori kartici sta treba da uradi kada se klikne na nju, u ovom slucaju oznacava obavestenje kao procitano
@@ -177,10 +183,12 @@ class _NotificationCard extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final isUnread = !notification.isRead;
 
-    return Material( //daje kartici pozadinu i zaobljene ivice
+    return Material(
+      //daje kartici pozadinu i zaobljene ivice
       color: isUnread ? SatisPalette.surface : SatisPalette.background,
       borderRadius: BorderRadius.circular(18),
-      child: InkWell( //omogućava dodir i vizuelni talasni efekat
+      child: InkWell(
+        //omogućava dodir i vizuelni talasni efekat
         onTap: onTap,
         borderRadius: BorderRadius.circular(18),
         child: Padding(
@@ -188,7 +196,8 @@ class _NotificationCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar( //prikazuje ikonu obaveštenja.
+              CircleAvatar(
+                //prikazuje ikonu obaveštenja.
                 backgroundColor: isUnread
                     ? SatisPalette.sage
                     : SatisPalette.line,

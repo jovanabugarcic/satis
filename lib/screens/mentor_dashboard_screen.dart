@@ -5,6 +5,7 @@ import '../models/student_work.dart';
 import '../models/thesis_submission.dart';
 import '../services/demo_auth_service.dart';
 import '../services/demo_workspace.dart';
+import 'chapter_review_widgets.dart';
 import 'thesis_document_screen.dart';
 
 class MentorDashboardScreen extends StatelessWidget {
@@ -54,7 +55,10 @@ class MentorDashboardScreen extends StatelessWidget {
               child: ListTile(
                 leading: const Icon(Icons.school_outlined),
                 title: Text(student.name),
-                subtitle: Text(student.email),
+                subtitle: _StudentQueueSummary(
+                  student: student,
+                  work: workspace.assignedWork(mentor, student),
+                ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -69,6 +73,49 @@ class MentorDashboardScreen extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+({int reviews, int agreements}) _pendingWork(StudentWork work) {
+  final chapters = [...work.chapters, work.wholeThesis];
+  return (
+    reviews: chapters
+        .where(
+          (chapter) => chapter.latest?.status == ThesisSubmissionStatus.pending,
+        )
+        .length,
+    agreements: chapters
+        .where(
+          (chapter) => chapter.awaitsConfirmationFrom(ThesisParticipant.mentor),
+        )
+        .length,
+  );
+}
+
+class _StudentQueueSummary extends StatelessWidget {
+  const _StudentQueueSummary({required this.student, required this.work});
+
+  final DemoUser student;
+  final StudentWork? work;
+
+  @override
+  Widget build(BuildContext context) {
+    final work = this.work;
+    if (work == null) return Text(student.email);
+    return ListenableBuilder(
+      listenable: work,
+      builder: (context, _) {
+        final queue = _pendingWork(work);
+        return Text(
+          [
+            student.email,
+            if (queue.reviews > 0) 'Čeka pregled · ${queue.reviews}',
+            if (queue.agreements > 0)
+              'Čeka potvrdu kriterijuma · ${queue.agreements}',
+          ].join('\n'),
+        );
+      },
     );
   }
 }
@@ -124,24 +171,92 @@ class _MentorStudentScreenState extends State<_MentorStudentScreen> {
     );
   }
 
-  Future<void> _reviewSubmission(ThesisSubmission submission) async {
+  Future<void> _reviewSubmission(
+    StudentWork work,
+    ThesisChapter chapter,
+    ThesisSubmission submission,
+  ) async {
+    final previous = chapter.submissions.skip(1);
     final review = await showDialog<_ThesisReview>(
       context: context,
-      builder: (_) => _ThesisReviewDialog(version: submission.version),
+      builder: (_) => _ThesisReviewDialog(
+        version: submission.version,
+        criteria: chapter.criteria,
+        previousFeedback: previous.isEmpty
+            ? null
+            : ThesisVersionFeedback(
+                work: work,
+                chapter: chapter,
+                submission: previous.first,
+              ),
+      ),
     );
     if (!mounted || review == null) return;
 
     final saved = widget.workspace.reviewThesis(
       widget.mentor,
       widget.student,
+      chapterId: chapter.id,
       version: submission.version,
       text: review.text,
       status: review.status,
+      criterionResults: review.results,
+      correctionNotes: review.notes,
+      category: review.category,
+      optionalFeedback: review.optionalFeedback,
     );
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(saved ? 'Pregled je sačuvan.' : 'Pregled nije sačuvan.'),
       ),
+    );
+  }
+
+  Widget _chapterPanel(StudentWork work, ThesisChapter chapter) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(chapter.roundLabel),
+        const SizedBox(height: 8),
+        CriteriaAgreementPanel(
+          chapter: chapter,
+          participant: ThesisParticipant.mentor,
+          onPropose: (titles) => widget.workspace.proposeCriteria(
+            widget.mentor,
+            widget.student,
+            chapter.id,
+            titles,
+          ),
+          onConfirm: (criteria) => widget.workspace.confirmCriteria(
+            widget.mentor,
+            widget.student,
+            chapter.id,
+            criteria,
+          ),
+        ),
+        if (chapter.isClosed)
+          const Text('Arhiva verzija')
+        else if (chapter.isExhausted)
+          const Text(
+            'Iskorišćene su sve tri predaje. Dogovorite naredni korak.',
+          ),
+        if (chapter.submissions.isEmpty)
+          const Text('Student još nije predao PDF.'),
+        for (final submission in chapter.submissions)
+          _ThesisSubmissionCard(
+            key: ValueKey(submission.version),
+            submission: submission,
+            feedback: ThesisVersionFeedback(
+              work: work,
+              chapter: chapter,
+              submission: submission,
+            ),
+            onOpen: () => _openSubmission(submission),
+            onReview: chapter.canReview(submission)
+                ? () => _reviewSubmission(work, chapter, submission)
+                : null,
+          ),
+      ],
     );
   }
 
@@ -162,6 +277,8 @@ class _MentorStudentScreenState extends State<_MentorStudentScreen> {
                     .where((obligation) => obligation.isCompleted)
                     .length;
                 final dueDate = work.dueDate;
+                final queue = _pendingWork(work);
+                final chapters = work.chapters;
                 final comments = work.comments;
                 final generalComments = comments.where(
                   (comment) => comment.submissionVersion == null,
@@ -182,22 +299,43 @@ class _MentorStudentScreenState extends State<_MentorStudentScreen> {
                       style: textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 24),
-                    Text('Predati radovi', style: textTheme.titleMedium),
-                    const SizedBox(height: 8),
-                    if (work.submissions.isEmpty)
-                      const Text('Student još nije predao rad.')
-                    else
-                      for (final submission in work.submissions)
-                        _ThesisSubmissionCard(
-                          key: ValueKey(submission.version),
-                          submission: submission,
-                          comments: comments.where(
-                            (comment) =>
-                                comment.submissionVersion == submission.version,
-                          ),
-                          onOpen: () => _openSubmission(submission),
-                          onReview: () => _reviewSubmission(submission),
+                    if (queue.reviews > 0 || queue.agreements > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Wrap(
+                          spacing: 6,
+                          children: [
+                            if (queue.reviews > 0)
+                              Chip(
+                                label: Text(
+                                  'Pregledi na čekanju · ${queue.reviews}',
+                                ),
+                              ),
+                            if (queue.agreements > 0)
+                              Chip(
+                                label: Text(
+                                  'Dogovori na čekanju · ${queue.agreements}',
+                                ),
+                              ),
+                          ],
                         ),
+                      )
+                    else
+                      const SizedBox.shrink(),
+                    if (chapters.isNotEmpty) ...[
+                      Text('Poglavlja', style: textTheme.titleMedium),
+                      const SizedBox(height: 8),
+                      for (final chapter in chapters)
+                        ThesisChapterTile(
+                          key: ValueKey(chapter.id),
+                          chapter: chapter,
+                          child: _chapterPanel(work, chapter),
+                        ),
+                      const SizedBox(height: 16),
+                    ],
+                    Text('Predaja celog rada', style: textTheme.titleMedium),
+                    const SizedBox(height: 8),
+                    _chapterPanel(work, work.wholeThesis),
                     const SizedBox(height: 24),
                     Text('Obaveze', style: textTheme.titleMedium),
                     const SizedBox(height: 6),
@@ -288,16 +426,16 @@ class _MentorStudentScreenState extends State<_MentorStudentScreen> {
 class _ThesisSubmissionCard extends StatelessWidget {
   const _ThesisSubmissionCard({
     required this.submission,
-    required this.comments,
+    required this.feedback,
     required this.onOpen,
     required this.onReview,
     super.key,
   });
 
   final ThesisSubmission submission;
-  final Iterable<MentorComment> comments;
+  final Widget feedback;
   final VoidCallback onOpen;
-  final VoidCallback onReview;
+  final VoidCallback? onReview;
 
   @override
   Widget build(BuildContext context) {
@@ -346,17 +484,15 @@ class _ThesisSubmissionCard extends StatelessWidget {
                   icon: const Icon(Icons.picture_as_pdf_outlined),
                   label: const Text('Otvori PDF'),
                 ),
-                FilledButton.tonalIcon(
-                  onPressed: onReview,
-                  icon: const Icon(Icons.rate_review_outlined),
-                  label: const Text('Pregledaj verziju'),
-                ),
+                if (onReview != null)
+                  FilledButton.tonalIcon(
+                    onPressed: onReview,
+                    icon: const Icon(Icons.rate_review_outlined),
+                    label: const Text('Pregledaj verziju'),
+                  ),
               ],
             ),
-            for (final comment in comments) ...[
-              const Divider(height: 20),
-              _MentorCommentEntry(comment: comment),
-            ],
+            feedback,
           ],
         ),
       ),
@@ -378,6 +514,8 @@ class _MentorCommentEntry extends StatelessWidget {
           '${comment.authorName} · ${_formatDate(comment.createdAt)}',
           style: Theme.of(context).textTheme.bodySmall,
         ),
+        if (comment.category case final category?)
+          ThesisFeedbackLabel(category: category),
         const SizedBox(height: 4),
         Text(comment.text),
       ],
@@ -385,80 +523,271 @@ class _MentorCommentEntry extends StatelessWidget {
   }
 }
 
-typedef _ThesisReview = ({String text, ThesisSubmissionStatus? status});
+typedef _ThesisReview = ({
+  String text,
+  ThesisSubmissionStatus? status,
+  Map<String, bool> results,
+  Map<String, String> notes,
+  ThesisFeedbackCategory category,
+  List<OptionalThesisFeedback> optionalFeedback,
+});
 
 class _ThesisReviewDialog extends StatefulWidget {
-  const _ThesisReviewDialog({required this.version});
+  const _ThesisReviewDialog({
+    required this.version,
+    required this.criteria,
+    this.previousFeedback,
+  });
 
   final int version;
+  final List<String> criteria;
+  final Widget? previousFeedback;
 
   @override
   State<_ThesisReviewDialog> createState() => _ThesisReviewDialogState();
 }
 
+class _OptionalFeedbackDraft {
+  _OptionalFeedbackDraft(this.category);
+
+  final ThesisFeedbackCategory category;
+  String text = '';
+}
+
 class _ThesisReviewDialogState extends State<_ThesisReviewDialog> {
   final _formKey = GlobalKey<FormState>();
+  final _results = <String, bool>{};
+  final _notes = <String, String>{};
+  final _optionalNotes = <_OptionalFeedbackDraft>[];
+  bool get _showOptionalNotes => _hasCriteria && !_lastRound && !_justComment;
   String _comment = '';
-  ThesisSubmissionStatus _status = ThesisSubmissionStatus.pending;
+  ThesisFeedbackCategory _category = ThesisFeedbackCategory.suggestion;
+  bool get _hasCriteria => widget.criteria.isNotEmpty;
+  bool get _lastRound => widget.version == ThesisChapter.maxVersions;
+  late ThesisSubmissionStatus _mode = _hasCriteria
+      ? ThesisSubmissionStatus.approved
+      : _lastRound
+      ? ThesisSubmissionStatus.changesRequested
+      : ThesisSubmissionStatus.pending;
+
+  bool get _justComment => _mode == ThesisSubmissionStatus.pending;
 
   void _saveReview() {
     final form = _formKey.currentState!;
     if (!form.validate()) return;
     form.save();
+    final status = _justComment
+        ? null
+        : !_hasCriteria
+        ? _mode
+        : _results.values.every((isMet) => isMet)
+        ? ThesisSubmissionStatus.approved
+        : ThesisSubmissionStatus.changesRequested;
     Navigator.of(context).pop<_ThesisReview>((
       text: _comment,
-      status: _status == ThesisSubmissionStatus.pending ? null : _status,
+      status: status,
+      results: _justComment ? const {} : _results,
+      notes: _justComment ? const {} : _notes,
+      category: _category,
+      optionalFeedback: _showOptionalNotes
+          ? [
+              for (final note in _optionalNotes)
+                (category: note.category, text: note.text),
+            ]
+          : const [],
     ));
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
     return AlertDialog(
       scrollable: true,
       title: Text('Pregled verzije ${widget.version}'),
-      content: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DropdownButtonFormField<ThesisSubmissionStatus>(
-              decoration: const InputDecoration(labelText: 'Ishod pregleda'),
-              initialValue: _status,
-              isExpanded: true,
-              items: const [
-                DropdownMenuItem(
-                  value: ThesisSubmissionStatus.pending,
-                  child: Text('Samo komentar'),
+      content: SizedBox(
+        width: 440,
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.previousFeedback case final feedback?)
+                ExpansionTile(
+                  title: const Text('Izmene i odgovori iz prethodne verzije'),
+                  tilePadding: EdgeInsets.zero,
+                  children: [feedback],
                 ),
-                DropdownMenuItem(
-                  value: ThesisSubmissionStatus.changesRequested,
-                  child: Text('Zatraži izmene'),
+              if (_lastRound) ...[
+                Text(
+                  'Poslednji krug. Zabeleži ishod i obavezne izmene.',
+                  style: theme.bodySmall,
                 ),
-                DropdownMenuItem(
-                  value: ThesisSubmissionStatus.approved,
-                  child: Text('Odobri rad'),
+                const SizedBox(height: 8),
+              ],
+              if (!_lastRound || !_hasCriteria)
+                DropdownButtonFormField<ThesisSubmissionStatus>(
+                  decoration: const InputDecoration(
+                    labelText: 'Ishod pregleda',
+                  ),
+                  initialValue: _mode,
+                  isExpanded: true,
+                  items: [
+                    if (!_lastRound)
+                      const DropdownMenuItem(
+                        value: ThesisSubmissionStatus.pending,
+                        child: Text('Samo komentar'),
+                      ),
+                    if (!_hasCriteria)
+                      const DropdownMenuItem(
+                        value: ThesisSubmissionStatus.changesRequested,
+                        child: Text('Zatraži izmene'),
+                      ),
+                    DropdownMenuItem(
+                      value: ThesisSubmissionStatus.approved,
+                      child: Text(
+                        _hasCriteria ? 'Proveri kriterijume' : 'Odobri rad',
+                      ),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setState(() => _mode = value);
+                  },
+                ),
+              if (_justComment)
+                DropdownButtonFormField<ThesisFeedbackCategory>(
+                  decoration: const InputDecoration(
+                    labelText: 'Vrsta komentara',
+                  ),
+                  initialValue: _category,
+                  items: const [
+                    DropdownMenuItem(
+                      value: ThesisFeedbackCategory.suggestion,
+                      child: Text('Predlog'),
+                    ),
+                    DropdownMenuItem(
+                      value: ThesisFeedbackCategory.style,
+                      child: Text('Stil'),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) _category = value;
+                  },
+                )
+              else
+                for (final criterion in widget.criteria) ...[
+                  const SizedBox(height: 14),
+                  Text(criterion, style: theme.titleSmall),
+                  DropdownButtonFormField<bool>(
+                    initialValue: _results[criterion],
+                    decoration: const InputDecoration(
+                      labelText: 'Status kriterijuma',
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: true, child: Text('Ispunjen')),
+                      DropdownMenuItem(
+                        value: false,
+                        child: Text('Potrebna izmena'),
+                      ),
+                    ],
+                    validator: (value) =>
+                        value == null ? 'Izaberi status.' : null,
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setState(() {
+                        _results[criterion] = value;
+                        if (value) _notes.remove(criterion);
+                      });
+                    },
+                  ),
+                  if (_results[criterion] == false)
+                    TextFormField(
+                      initialValue: _notes[criterion],
+                      decoration: const InputDecoration(
+                        labelText: 'Obavezna izmena',
+                      ),
+                      textCapitalization: TextCapitalization.sentences,
+                      maxLines: 3,
+                      minLines: 1,
+                      onChanged: (value) => _notes[criterion] = value,
+                      validator: (value) =>
+                          value == null || value.trim().isEmpty
+                          ? 'Opiši potrebnu izmenu.'
+                          : null,
+                    ),
+                ],
+              if (_showOptionalNotes) ...[
+                const SizedBox(height: 8),
+                for (final note in _optionalNotes)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: TextFormField(
+                      key: ObjectKey(note),
+                      initialValue: note.text,
+                      decoration: InputDecoration(
+                        labelText: note.category.label,
+                        suffixIcon: IconButton(
+                          onPressed: () =>
+                              setState(() => _optionalNotes.remove(note)),
+                          tooltip: 'Ukloni napomenu',
+                          icon: const Icon(Icons.close),
+                        ),
+                      ),
+                      textCapitalization: TextCapitalization.sentences,
+                      minLines: 1,
+                      maxLines: 3,
+                      onChanged: (value) => note.text = value,
+                      validator: (value) =>
+                          value == null || value.trim().isEmpty
+                          ? 'Unesi tekst napomene.'
+                          : null,
+                    ),
+                  ),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: () => setState(
+                        () => _optionalNotes.add(
+                          _OptionalFeedbackDraft(
+                            ThesisFeedbackCategory.suggestion,
+                          ),
+                        ),
+                      ),
+                      child: const Text('Dodaj predlog'),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(
+                        () => _optionalNotes.add(
+                          _OptionalFeedbackDraft(ThesisFeedbackCategory.style),
+                        ),
+                      ),
+                      child: const Text('Dodaj napomenu o stilu'),
+                    ),
+                  ],
                 ),
               ],
-              onChanged: (value) {
-                if (value != null) _status = value;
-              },
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              decoration: const InputDecoration(
-                labelText: 'Komentar uz verziju',
-                alignLabelWithHint: true,
-                border: OutlineInputBorder(),
+              const SizedBox(height: 12),
+              TextFormField(
+                decoration: InputDecoration(
+                  labelText: !_justComment && _hasCriteria
+                      ? 'Sažetak pregleda (opciono)'
+                      : 'Komentar uz verziju',
+                  alignLabelWithHint: true,
+                  border: const OutlineInputBorder(),
+                ),
+                textCapitalization: TextCapitalization.sentences,
+                minLines: 2,
+                maxLines: 5,
+                validator: (value) =>
+                    (_justComment || !_hasCriteria) &&
+                        (value == null || value.trim().isEmpty)
+                    ? 'Unesi komentar.'
+                    : null,
+                onSaved: (value) => _comment = value?.trim() ?? '',
               ),
-              textCapitalization: TextCapitalization.sentences,
-              minLines: 3,
-              maxLines: 6,
-              validator: (value) => value == null || value.trim().isEmpty
-                  ? 'Unesi komentar.'
-                  : null,
-              onSaved: (value) => _comment = value?.trim() ?? '',
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       actions: [

@@ -26,7 +26,8 @@ final _testPdf = base64Decode(
 );
 
 Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
-  await tester.ensureVisible(finder);
+  await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
+  await tester.pumpAndSettle();
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
@@ -227,6 +228,8 @@ void main() {
 
     await signIn(tester, DemoAuthService.demoStudentEmail);
     expect(find.text('Potrebne izmene'), findsOneWidget);
+    await tester.ensureVisible(find.text('Dopuni zaključak.'));
+    await tester.pumpAndSettle();
     expect(find.text('Dopuni zaključak.').hitTestable(), findsOneWidget);
     expect(find.text('Predaj novu verziju'), findsOneWidget);
   });
@@ -308,6 +311,364 @@ void main() {
     );
     expect(work.comments.map((comment) => comment.submissionVersion), [2, 1]);
   });
+
+  test('chapter agreement, review decisions and the three-version limit', () {
+    final auth = DemoAuthService();
+    final workspace = DemoWorkspace(auth);
+    addTearDown(workspace.dispose);
+    DemoUser login(String email) =>
+        auth.signIn(email: email, password: DemoAuthService.demoPassword).user!;
+
+    final student = login(DemoAuthService.demoStudentEmail);
+    final mentor = login(DemoAuthService.demoMentorEmail);
+    final otherStudent = login('student2@satis.test');
+    final work = workspace.studentWork(student)!;
+    expect(workspace.addChapter(student, 'Metod'), isTrue);
+    expect(workspace.addChapter(student, '  metod '), isFalse);
+    final chapter = work.chapters.last;
+    final secondChapter = work.chapters.first;
+    const criteria = [
+      'Obrazložen uzorak',
+      'Opisan postupak',
+      'Navedeni izvori',
+    ];
+    const allMet = {
+      'Obrazložen uzorak': true,
+      'Opisan postupak': true,
+      'Navedeni izvori': true,
+    };
+    const needsChanges = {
+      'Obrazložen uzorak': true,
+      'Opisan postupak': false,
+      'Navedeni izvori': true,
+    };
+    const notes = {'Opisan postupak': 'Dopuni opis postupka.'};
+
+    bool submit(int chapterId) => workspace.submitThesis(
+      student,
+      chapterId: chapterId,
+      fileName: 'nacrt.pdf',
+      pdfBytes: _testPdf,
+    );
+    bool review(
+      int chapterId,
+      int version,
+      ThesisSubmissionStatus status,
+      Map<String, bool> results, [
+      Map<String, String> correctionNotes = const {},
+    ]) => workspace.reviewThesis(
+      mentor,
+      student,
+      chapterId: chapterId,
+      version: version,
+      text: '',
+      status: status,
+      criterionResults: results,
+      correctionNotes: correctionNotes,
+    );
+
+    expect(submit(chapter.id), isFalse);
+    expect(
+      workspace.proposeCriteria(otherStudent, student, chapter.id, criteria),
+      isFalse,
+    );
+    expect(
+      workspace.proposeCriteria(student, student, chapter.id, [
+        'A',
+        'B',
+        ' a ',
+      ]),
+      isFalse,
+    );
+    expect(
+      workspace.proposeCriteria(student, student, chapter.id, criteria),
+      isTrue,
+    );
+    expect(
+      workspace.confirmCriteria(student, student, chapter.id, criteria),
+      isFalse,
+    );
+    expect(
+      workspace.confirmCriteria(mentor, student, chapter.id, ['A', 'B', 'C']),
+      isFalse,
+    );
+    expect(submit(chapter.id), isFalse);
+    expect(
+      workspace.confirmCriteria(mentor, student, chapter.id, criteria),
+      isTrue,
+    );
+
+    expect(submit(chapter.id), isTrue);
+    expect(submit(chapter.id), isFalse);
+    expect(
+      workspace.proposeCriteria(mentor, student, chapter.id, criteria),
+      isFalse,
+    );
+    expect(
+      review(
+        chapter.id,
+        1,
+        ThesisSubmissionStatus.approved,
+        needsChanges,
+        notes,
+      ),
+      isFalse,
+    );
+    expect(
+      review(
+        chapter.id,
+        1,
+        ThesisSubmissionStatus.changesRequested,
+        needsChanges,
+      ),
+      isFalse,
+    );
+    expect(
+      review(
+        chapter.id,
+        1,
+        ThesisSubmissionStatus.changesRequested,
+        needsChanges,
+        notes,
+      ),
+      isTrue,
+    );
+    expect(chapter.fulfilledCriteria, 2);
+
+    expect(submit(chapter.id), isTrue);
+    expect(chapter.fulfilledCriteria, 2);
+    expect(
+      review(chapter.id, 1, ThesisSubmissionStatus.approved, allMet),
+      isFalse,
+    );
+    expect(
+      review(
+        chapter.id,
+        2,
+        ThesisSubmissionStatus.changesRequested,
+        needsChanges,
+        notes,
+      ),
+      isTrue,
+    );
+    expect(submit(chapter.id), isTrue);
+    expect(submit(chapter.id), isFalse);
+    expect(
+      workspace.reviewThesis(
+        mentor,
+        student,
+        chapterId: chapter.id,
+        version: 3,
+        text: 'Predlog',
+      ),
+      isFalse,
+    );
+    expect(
+      review(
+        chapter.id,
+        3,
+        ThesisSubmissionStatus.changesRequested,
+        needsChanges,
+        notes,
+      ),
+      isTrue,
+    );
+    expect(chapter.isExhausted, isTrue);
+    expect(chapter.isClosed, isFalse);
+    expect(chapter.submissions.map((submission) => submission.version), [
+      3,
+      2,
+      1,
+    ]);
+    expect(chapter.submissions.last.correctionNotes, notes);
+    expect(submit(chapter.id), isFalse);
+
+    expect(
+      workspace.confirmCriteria(
+        mentor,
+        student,
+        secondChapter.id,
+        secondChapter.criteria,
+      ),
+      isTrue,
+    );
+    expect(submit(secondChapter.id), isTrue);
+    final secondResults = {
+      for (final title in secondChapter.criteria) title: true,
+    };
+    expect(
+      review(
+        secondChapter.id,
+        1,
+        ThesisSubmissionStatus.approved,
+        secondResults,
+      ),
+      isTrue,
+    );
+    expect(secondChapter.isClosed, isTrue);
+    expect(submit(secondChapter.id), isFalse);
+    expect(work.commentsFor(secondChapter.id, 1).single.text, 'Odobreno');
+    expect(work.commentsFor(chapter.id, 1).single.text, 'Potrebne izmene');
+  });
+
+  testWidgets(
+    'student actions follow a revision through mentor approval and archive',
+    (tester) async {
+      tester.view.physicalSize = const Size(460, 1060);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        SatisApp(
+          thesisDocumentPicker: () async => PickedThesisDocument(
+            fileName: 'rezultati.pdf',
+            pdfBytes: _testPdf,
+          ),
+        ),
+      );
+
+      Future<void> leaveDetail() async {
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await confirmSignOut(tester);
+      }
+
+      Future<void> openMentorChapter() async {
+        await signIn(tester, DemoAuthService.demoMentorEmail);
+        await tapAndSettle(tester, find.text('Jovana Petrović'));
+        await tapAndSettle(tester, find.text('Rezultati'));
+      }
+
+      Future<void> evaluate({required bool allMet}) async {
+        final statuses = find.byType(DropdownButtonFormField<bool>);
+        for (var index = 0; index < 3; index++) {
+          await tapAndSettle(tester, statuses.at(index));
+          final label = index == 0 && !allMet ? 'Potrebna izmena' : 'Ispunjen';
+          await tapAndSettle(tester, find.text(label).hitTestable().last);
+        }
+      }
+
+      Future<void> enterNote(String label, String text) async {
+        final field = find.widgetWithText(TextFormField, label).last;
+        await tester.ensureVisible(field);
+        await tester.enterText(field, text);
+      }
+
+      await signIn(tester, DemoAuthService.demoStudentEmail);
+      expect(find.text('Mentor · Ana Jovanović'), findsOneWidget);
+      await tapAndSettle(tester, find.textContaining('Otvori poglavlje'));
+      expect(
+        find.text('Potvrdite kriterijume pre prve predaje.'),
+        findsOneWidget,
+      );
+      expect(find.text('Predaj poglavlje'), findsNothing);
+      await leaveDetail();
+
+      await openMentorChapter();
+      await tapAndSettle(tester, find.text('Potvrdi kriterijume'));
+      expect(find.text('Dogovor potvrđen'), findsOneWidget);
+      await leaveDetail();
+
+      await signIn(tester, DemoAuthService.demoStudentEmail);
+      await tapAndSettle(tester, find.text('Rezultati'));
+      await tapAndSettle(tester, find.text('Predaj poglavlje'));
+      await tapAndSettle(tester, find.text('Predaj'));
+      expect(find.text('rezultati.pdf'), findsOneWidget);
+      expect(find.text('Krug revizije 1/3'), findsOneWidget);
+      expect(
+        find.text('Sačekaj mentorski pregled pre sledeće predaje.'),
+        findsOneWidget,
+      );
+      await leaveDetail();
+
+      await openMentorChapter();
+      await tapAndSettle(tester, find.text('Pregledaj verziju'));
+      await tapAndSettle(tester, find.text('Sačuvaj pregled'));
+      expect(find.text('Izaberi status.'), findsNWidgets(3));
+      await evaluate(allMet: false);
+      await enterNote('Obavezna izmena', 'Dopuni opis statističkog testa.');
+      await tapAndSettle(tester, find.text('Dodaj predlog'));
+      await enterNote('Predlog', 'Dodaj interkvartilni raspon.');
+      await tapAndSettle(tester, find.text('Dodaj predlog'));
+      await enterNote('Predlog', 'Preformuliši uvod rezultata.');
+      await tapAndSettle(tester, find.text('Dodaj napomenu o stilu'));
+      await enterNote('Stil', 'Po želji skrati poslednju rečenicu.');
+      await tapAndSettle(tester, find.text('Sačuvaj pregled'));
+      await leaveDetail();
+
+      await signIn(tester, DemoAuthService.demoStudentEmail);
+      expect(find.textContaining('obavezne izmene: 1'), findsOneWidget);
+      await tapAndSettle(tester, find.textContaining('Otvori poglavlje'));
+      expect(find.text('Preostale obavezne izmene · 1'), findsOneWidget);
+      expect(find.text('Predlog 2'), findsOneWidget);
+      expect(find.text('Stil 1'), findsOneWidget);
+      await tapAndSettle(tester, find.text('Označi kao urađeno'));
+      expect(
+        find.text('Sve obavezne izmene su označene kao urađene.'),
+        findsOneWidget,
+      );
+      expect(find.text('2/3 kriterijuma ispunjeno'), findsOneWidget);
+      await tapAndSettle(tester, find.text('Primeni').first);
+      await tapAndSettle(tester, find.text('Zadrži svoje').last);
+      await tapAndSettle(tester, find.text('Predaj novu verziju'));
+      await tapAndSettle(tester, find.text('Predaj'));
+      expect(find.text('Krug revizije 2/3'), findsOneWidget);
+      await leaveDetail();
+
+      await openMentorChapter();
+      await tapAndSettle(tester, find.text('Pregledaj verziju'));
+      await tapAndSettle(
+        tester,
+        find.text('Izmene i odgovori iz prethodne verzije'),
+      );
+      final dialog = find.byType(AlertDialog);
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.text('Student je označio kao urađeno'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.text('Predlog je primenjen'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.text('Zadržana je prethodna formulacija'),
+        ),
+        findsOneWidget,
+      );
+      await evaluate(allMet: true);
+      await tapAndSettle(tester, find.text('Sačuvaj pregled'));
+      await leaveDetail();
+
+      await signIn(tester, DemoAuthService.demoStudentEmail);
+      expect(find.text('Zatvorena poglavlja'), findsOneWidget);
+      await tapAndSettle(tester, find.text('Rezultati'));
+      expect(find.text('3/3 kriterijuma ispunjeno'), findsOneWidget);
+      expect(find.text('Zatvoreno u krugu 2 od 3.'), findsOneWidget);
+      expect(
+        find.text('Zadržane formulacije po tvom izboru · 1'),
+        findsOneWidget,
+      );
+      expect(find.text('Predaj novu verziju'), findsNothing);
+      await tapAndSettle(tester, find.text('Arhiva verzija'));
+      expect(find.text('Otvori PDF'), findsNWidgets(2));
+      expect(find.text('Poništi oznaku'), findsNothing);
+      expect(find.text('Primeni'), findsNothing);
+      await tapAndSettle(tester, find.text('Sledeće poglavlje · Diskusija'));
+      expect(find.text('Diskusija'), findsOneWidget);
+      expect(find.text('Predloži kriterijume'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Zatvorena poglavlja'), findsOneWidget);
+    },
+  );
 
   test('registration creates a student with isolated work', () {
     final auth = DemoAuthService();

@@ -6,6 +6,7 @@ import '../screens/notifications_screen.dart';
 import '../screens/obligations_screen.dart';
 import '../screens/student_dashboard_screen.dart';
 import '../services/demo_auth_service.dart';
+import '../services/demo_workspace.dart';
 import '../services/thesis_document_picker.dart';
 
 class SatisShell extends StatefulWidget {
@@ -15,7 +16,7 @@ class SatisShell extends StatefulWidget {
     this.onSignIn,
     this.student,
     this.thesisDocumentPicker,
-    this.onSubmitThesis,
+    this.workspace,
     super.key,
   });
 
@@ -24,7 +25,7 @@ class SatisShell extends StatefulWidget {
   final VoidCallback? onSignIn;
   final DemoUser? student;
   final ThesisDocumentPicker? thesisDocumentPicker;
-  final bool Function(PickedThesisDocument)? onSubmitThesis;
+  final DemoWorkspace? workspace;
 
   @override
   State<SatisShell> createState() => _SatisShellState();
@@ -108,9 +109,9 @@ class _SatisShellState extends State<SatisShell> {
         final pages = [
           StudentDashboardScreen(
             work: widget.work,
-            studentName: widget.student?.name,
+            student: widget.student,
+            workspace: widget.workspace,
             thesisDocumentPicker: widget.thesisDocumentPicker,
-            onSubmitThesis: widget.onSubmitThesis,
             onExit: widget.onExit,
             onSignIn: widget.onSignIn,
             onOpenNotifications: () => setState(() => _selectedIndex = 2),

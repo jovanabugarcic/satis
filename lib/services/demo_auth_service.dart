@@ -178,6 +178,12 @@ class DemoAuthService {
     return _accounts[_mentorByStudentEmail[student.email]]?.user;
   }
 
+  DemoUser? assignedMentor(DemoUser student) {
+    if (!hasRole(student, UserRole.student)) return null;
+    final mentor = _accounts[_mentorByStudentEmail[student.email]]?.user;
+    return mentor != null && hasRole(mentor, UserRole.mentor) ? mentor : null;
+  }
+
   bool assignMentor(
     DemoUser administrator,
     DemoUser student,

@@ -97,13 +97,7 @@ class _SatisAppState extends State<SatisApp> {
           student: user,
           work: _workspace.studentWork(user)!,
           thesisDocumentPicker: widget.thesisDocumentPicker,
-          onSubmitThesis: (document) =>
-              identical(_user, user) &&
-              _workspace.submitThesis(
-                user,
-                fileName: document.fileName,
-                pdfBytes: document.pdfBytes,
-              ),
+          workspace: _workspace,
           onExit: () => _confirmSignOut(context),
         ),
         UserRole.mentor => MentorDashboardScreen(

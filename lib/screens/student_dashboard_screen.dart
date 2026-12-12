@@ -2,17 +2,20 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/satis_palette.dart';
 import '../models/student_work.dart';
+import '../models/thesis_submission.dart';
+import '../services/demo_auth_service.dart';
+import '../services/demo_workspace.dart';
 import '../services/thesis_document_picker.dart';
-import 'thesis_document_screen.dart';
+import 'student_chapter_screen.dart';
 
 class StudentDashboardScreen extends StatelessWidget {
   const StudentDashboardScreen({
     required this.work,
     required this.onExit,
     this.onSignIn,
-    this.studentName,
+    this.student,
     this.thesisDocumentPicker,
-    this.onSubmitThesis,
+    this.workspace,
     required this.onOpenNotifications,
     required this.onOpenObligations,
     required this.bottomNavigationBar,
@@ -20,9 +23,9 @@ class StudentDashboardScreen extends StatelessWidget {
   });
 
   final StudentWork work;
-  final String? studentName;
+  final DemoUser? student;
   final ThesisDocumentPicker? thesisDocumentPicker;
-  final bool Function(PickedThesisDocument)? onSubmitThesis;
+  final DemoWorkspace? workspace;
   final VoidCallback onExit;
   final VoidCallback? onSignIn;
   final VoidCallback onOpenNotifications;
@@ -30,13 +33,15 @@ class StudentDashboardScreen extends StatelessWidget {
   final Widget bottomNavigationBar;
 
   @override
-  Widget build(BuildContext context) {//pomocu context-a se pristupa temama i stilovima aplikacije, a zatim se kreira Scaffold koji sadrži SafeArea i SingleChildScrollView za prikaz sadržaja ekrana
-    final name = studentName;
+  Widget build(BuildContext context) {
+    //pomocu context-a se pristupa temama i stilovima aplikacije, a zatim se kreira Scaffold koji sadrži SafeArea i SingleChildScrollView za prikaz sadržaja ekrana
+    final student = this.student;
     final pickDocument = thesisDocumentPicker;
-    final submitThesis = onSubmitThesis;
+    final workspace = this.workspace;
     return Scaffold(
       bottomNavigationBar: bottomNavigationBar,
-      body: SafeArea(//SafeArea je widget koji osigurava da sadržaj ekrana ne bude preklopljen status barom, notch-om ili drugim sistemskim elementima
+      body: SafeArea(
+        //SafeArea je widget koji osigurava da sadržaj ekrana ne bude preklopljen status barom, notch-om ili drugim sistemskim elementima
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
           child: Column(
@@ -46,19 +51,23 @@ class StudentDashboardScreen extends StatelessWidget {
                 onOpenNotifications: onOpenNotifications,
                 onExit: onExit,
                 onSignIn: onSignIn,
-                exitTooltip: name == null ? 'Povratak na početni ekran' : 'Odjavi se',
+                exitTooltip: student == null
+                    ? 'Povratak na početni ekran'
+                    : 'Odjavi se',
               ),
               const SizedBox(height: 28),
-              if (name != null)
+              if (student != null)
                 _StudentOverview(
                   work: work,
-                  name: name,
+                  name: student.name,
+                  mentorName: workspace?.mentorForStudent(student)?.name,
                   onOpenObligations: onOpenObligations,
-                  submissionPanel: pickDocument != null && submitThesis != null
-                      ? _ThesisSubmissionPanel(
+                  submissionPanel: pickDocument != null && workspace != null
+                      ? _StudentThesisWorkflow(
                           work: work,
+                          student: student,
+                          workspace: workspace,
                           pickDocument: pickDocument,
-                          onSubmit: submitThesis,
                         )
                       : null,
                 )
@@ -94,11 +103,17 @@ class _GuestOverview extends StatelessWidget {
         const SizedBox(height: 20),
         const Row(
           children: [
-            Expanded(child: _Metric(value: '2/5', label: 'poglavlja')),
+            Expanded(
+              child: _Metric(value: '2/5', label: 'poglavlja'),
+            ),
             SizedBox(width: 10),
-            Expanded(child: _Metric(value: '3', label: 'obavezne')),
+            Expanded(
+              child: _Metric(value: '3', label: 'obavezne'),
+            ),
             SizedBox(width: 10),
-            Expanded(child: _Metric(value: '38', label: 'dana')),
+            Expanded(
+              child: _Metric(value: '38', label: 'dana'),
+            ),
           ],
         ),
         const SizedBox(height: 22),
@@ -124,7 +139,8 @@ class _GuestOverview extends StatelessWidget {
   }
 }
 
-class _BrandHeader extends StatelessWidget { //gornji deo ekrana sa logom i notifikacijama
+class _BrandHeader extends StatelessWidget {
+  //gornji deo ekrana sa logom i notifikacijama
   const _BrandHeader({
     required this.onOpenNotifications,
     required this.onExit,
@@ -141,14 +157,16 @@ class _BrandHeader extends StatelessWidget { //gornji deo ekrana sa logom i noti
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const Icon(Icons.check_circle_outline, color: SatisPalette.ink, size: 27),
+        const Icon(
+          Icons.check_circle_outline,
+          color: SatisPalette.ink,
+          size: 27,
+        ),
         const SizedBox(width: 8),
         Text(
           'satis',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontSize: 22,
-                letterSpacing: -0.8,
-              ),
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontSize: 22, letterSpacing: -0.8),
         ),
         const Spacer(),
         IconButton(
@@ -176,22 +194,22 @@ class _StudentOverview extends StatelessWidget {
   const _StudentOverview({
     required this.work,
     required this.name,
+    required this.mentorName,
     required this.onOpenObligations,
     this.submissionPanel,
   });
 
   final StudentWork work;
   final String name;
+  final String? mentorName;
   final VoidCallback onOpenObligations;
   final Widget? submissionPanel;
 
   Future<void> _editProject(BuildContext context) async {
     final project = await showDialog<({String title, DateTime? dueDate})>(
       context: context,
-      builder: (context) => _ProjectFormDialog(
-        title: work.title,
-        dueDate: work.dueDate,
-      ),
+      builder: (context) =>
+          _ProjectFormDialog(title: work.title, dueDate: work.dueDate),
     );
     if (project == null || !context.mounted) return;
     work.updateProject(title: project.title, dueDate: project.dueDate);
@@ -232,6 +250,13 @@ class _StudentOverview extends StatelessWidget {
                       : 'Rok predaje: ${_formatProjectDate(dueDate)}',
                   style: theme.bodyMedium,
                 ),
+                const SizedBox(height: 4),
+                Text(
+                  mentorName == null
+                      ? 'Mentor još nije dodeljen.'
+                      : 'Mentor · $mentorName',
+                  style: theme.bodyMedium,
+                ),
                 const SizedBox(height: 8),
                 TextButton.icon(
                   onPressed: () => _editProject(context),
@@ -263,146 +288,234 @@ class _StudentOverview extends StatelessWidget {
   }
 }
 
-class _ThesisSubmissionPanel extends StatefulWidget {
-  const _ThesisSubmissionPanel({
+class _StudentThesisWorkflow extends StatelessWidget {
+  const _StudentThesisWorkflow({
     required this.work,
+    required this.student,
+    required this.workspace,
     required this.pickDocument,
-    required this.onSubmit,
   });
 
   final StudentWork work;
+  final DemoUser student;
+  final DemoWorkspace workspace;
   final ThesisDocumentPicker pickDocument;
-  final bool Function(PickedThesisDocument) onSubmit;
 
-  @override
-  State<_ThesisSubmissionPanel> createState() => _ThesisSubmissionPanelState();
-}
-
-class _ThesisSubmissionPanelState extends State<_ThesisSubmissionPanel> {
-  bool _isPicking = false;
-
-  Future<void> _pickAndSubmit() async {
-    if (_isPicking) return;
-    setState(() => _isPicking = true);
-
-    try {
-      final document = await widget.pickDocument();
-      if (document == null || !mounted) return;
-
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          scrollable: true,
-          title: const Text('Potvrdi predaju'),
-          content: Text(
-            'Želiš li da predaš „${document.fileName}“ mentoru na pregled?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Otkaži'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Predaj'),
-            ),
-          ],
-        ),
+  Future<void> _addChapter(BuildContext context) async {
+    final title = await showDialog<String>(
+      context: context,
+      builder: (_) => const _ChapterTitleDialog(),
+    );
+    if (title == null || !context.mounted) return;
+    if (!workspace.addChapter(student, title)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Već postoji celina sa tim nazivom.')),
       );
-      if (confirmed != true || !mounted) return;
-
-      final submitted = widget.onSubmit(document);
-      _showMessage(
-        submitted
-            ? 'Rad je predat na pregled.'
-            : 'Predaja nije uspela. Proveri PDF i pokušaj ponovo.',
-      );
-    } on FormatException catch (error) {
-      if (mounted) _showMessage(error.message);
-    } on Exception {
-      if (mounted) {
-        _showMessage('PDF nije moguće učitati. Pokušaj ponovo.');
-      }
-    } finally {
-      if (mounted) setState(() => _isPicking = false);
     }
   }
 
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+  String _chapterNextStep(ThesisChapter chapter) {
+    final title = '„${chapter.title}“';
+    return switch (chapter.latest?.status) {
+      ThesisSubmissionStatus.pending => 'Mentor pregleda poglavlje $title',
+      ThesisSubmissionStatus.changesRequested =>
+        chapter.openCorrections == 0
+            ? 'Pripremi sledeću verziju poglavlja $title'
+            : 'Poglavlje $title · obavezne izmene: ${chapter.openCorrections}',
+      ThesisSubmissionStatus.revisionLimitReached =>
+        'Dogovori naredni korak sa mentorom za $title',
+      null =>
+        chapter.criteriaConfirmed
+            ? 'Pripremi prvu predaju poglavlja $title'
+            : chapter.proposedBy == ThesisParticipant.student
+            ? 'Mentor treba da potvrdi kriterijume za $title'
+            : chapter.awaitsConfirmationFrom(ThesisParticipant.student)
+            ? 'Potvrdi kriterijume za $title'
+            : 'Dogovorite kriterijume za $title',
+      ThesisSubmissionStatus.approved => 'Pregledaj zatvoreno poglavlje $title',
+    };
+  }
+
+  void _openChapter(BuildContext context, ThesisChapter chapter) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => StudentChapterScreen(
+          work: work,
+          chapter: chapter,
+          student: student,
+          workspace: workspace,
+          pickDocument: pickDocument,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    final submissions = widget.work.submissions;
-    final comments = widget.work.comments;
+    final chapters = work.chapters;
+    final open = chapters.where((chapter) => !chapter.isClosed).toList();
+    final closed = chapters.where((chapter) => chapter.isClosed);
+    final outstanding = open.fold(
+      0,
+      (count, chapter) => count + chapter.openCorrections,
+    );
+    final next = open.isEmpty
+        ? null
+        : open.firstWhere(
+            (chapter) =>
+                chapter.latest?.status ==
+                    ThesisSubmissionStatus.changesRequested ||
+                chapter.awaitsConfirmationFrom(ThesisParticipant.student),
+            orElse: () => open.firstWhere(
+              (chapter) => chapter.latest == null,
+              orElse: () => open.first,
+            ),
+          );
+    final days = daysUntilThesisDeadline(work.dueDate);
+    final daysLabel = days == null
+        ? 'dana do roka'
+        : days < 0
+        ? 'dana od isteka'
+        : 'dana do roka';
 
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
+    Widget chapterRow(ThesisChapter chapter) {
+      return Card(
+        color: chapter.isClosed
+            ? SatisPalette.closedBackground
+            : SatisPalette.surface,
+        margin: const EdgeInsets.only(bottom: 8),
+        child: ListTile(
+          leading: Icon(
+            chapter.isClosed
+                ? Icons.check_circle_outline
+                : Icons.article_outlined,
+            color: chapter.isClosed
+                ? SatisPalette.closedText
+                : SatisPalette.ink,
+          ),
+          title: Text(chapter.title),
+          subtitle: Text(
+            chapter.criteria.isEmpty
+                ? chapter.progressLabel
+                : '${chapter.progressLabel} · ${chapter.fulfilledCriteria}/${chapter.criteria.length} kriterijuma',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _openChapter(context, chapter),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Predaja rada', style: theme.titleMedium),
-            if (submissions.isEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                'Izaberi PDF završnog rada za mentorski pregled.',
-                style: theme.bodyMedium,
-              ),
-            ],
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: _isPicking ? null : _pickAndSubmit,
-              icon: const Icon(Icons.upload_file_outlined),
-              label: Text(
-                submissions.isEmpty ? 'Predaj rad' : 'Predaj novu verziju',
+            Expanded(
+              child: _Metric(
+                value: '${closed.length}/${chapters.length}',
+                label: 'poglavlja zatvoreno',
               ),
             ),
-            for (final submission in submissions) ...[
-              const Divider(height: 28),
-              Text('Verzija ${submission.version}', style: theme.titleMedium),
-              const SizedBox(height: 4),
-              Text(submission.fileName, style: theme.bodyMedium),
-              const SizedBox(height: 4),
-              Text(submission.status.label, style: theme.bodySmall),
-              Text(
-                'Predato ${_formatProjectDate(submission.submittedAt)}',
-                style: theme.bodySmall,
+            const SizedBox(width: 8),
+            Expanded(
+              child: _Metric(value: '$outstanding', label: 'obavezne izmene'),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _Metric(
+                value: days == null ? '—' : '${days.abs()}',
+                label: daysLabel,
               ),
-              TextButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (context) =>
-                        ThesisDocumentScreen(submission: submission),
-                  ),
-                ),
-                icon: const Icon(Icons.picture_as_pdf_outlined),
-                label: const Text('Otvori PDF'),
-              ),
-              for (final comment in comments.where(
-                (comment) => comment.submissionVersion == submission.version,
-              )) ...[
-                const SizedBox(height: 8),
-                Text(
-                  '${comment.authorName} · ${_formatProjectDate(comment.createdAt)}',
-                  style: theme.bodySmall,
-                ),
-                const SizedBox(height: 4),
-                Text(comment.text, style: theme.bodyMedium),
-              ],
-            ],
+            ),
           ],
         ),
-      ),
+        if (next != null) ...[
+          const SizedBox(height: 12),
+          _NextStepPanel(
+            title: _chapterNextStep(next),
+            onTap: () => _openChapter(context, next),
+          ),
+        ],
+        const SizedBox(height: 18),
+        Text('Poglavlja', style: theme.titleMedium),
+        const SizedBox(height: 8),
+        for (final chapter in open) chapterRow(chapter),
+        if (closed.isNotEmpty) ...[
+          Text('Zatvorena poglavlja', style: theme.titleSmall),
+          const SizedBox(height: 8),
+          for (final chapter in closed) chapterRow(chapter),
+        ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => _addChapter(context),
+            icon: const Icon(Icons.add),
+            label: const Text('Dodaj poglavlje'),
+          ),
+        ),
+        const SizedBox(height: 12),
+        StudentSubmissionPanel(
+          work: work,
+          chapter: work.wholeThesis,
+          student: student,
+          workspace: workspace,
+          pickDocument: pickDocument,
+        ),
+      ],
     );
   }
 }
 
-String _formatProjectDate(DateTime date) => '${date.day}. ${date.month}. ${date.year}.';
+class _ChapterTitleDialog extends StatefulWidget {
+  const _ChapterTitleDialog();
+
+  @override
+  State<_ChapterTitleDialog> createState() => _ChapterTitleDialogState();
+}
+
+class _ChapterTitleDialogState extends State<_ChapterTitleDialog> {
+  final _formKey = GlobalKey<FormState>();
+  String _title = '';
+
+  void _save() {
+    if (_formKey.currentState!.validate()) {
+      Navigator.of(context).pop(_title.trim());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      scrollable: true,
+      title: const Text('Dodaj poglavlje'),
+      content: Form(
+        key: _formKey,
+        child: TextFormField(
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Naziv poglavlja'),
+          onChanged: (value) => _title = value,
+          onFieldSubmitted: (_) => _save(),
+          validator: (value) => value == null || value.trim().isEmpty
+              ? 'Unesi naziv poglavlja.'
+              : null,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Otkaži'),
+        ),
+        FilledButton(onPressed: _save, child: const Text('Dodaj')),
+      ],
+    );
+  }
+}
+
+String _formatProjectDate(DateTime date) =>
+    '${date.day}. ${date.month}. ${date.year}.';
 
 class _ProjectFormDialog extends StatefulWidget {
   const _ProjectFormDialog({required this.title, required this.dueDate});
@@ -438,10 +551,8 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
 
   void _save() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    Navigator.of(context).pop((
-      title: _titleController.text.trim(),
-      dueDate: _dueDate,
-    ));
+    Navigator.of(context)
+        .pop((title: _titleController.text.trim(), dueDate: _dueDate));
   }
 
   @override
@@ -449,7 +560,9 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
     final dueDate = _dueDate;
     return AlertDialog(
       scrollable: true,
-      title: Text(widget.title.isEmpty ? 'Dodaj završni rad' : 'Uredi završni rad'),
+      title: Text(
+        widget.title.isEmpty ? 'Dodaj završni rad' : 'Uredi završni rad',
+      ),
       content: Form(
         key: _formKey,
         child: Column(
@@ -458,7 +571,9 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
           children: [
             TextFormField(
               controller: _titleController,
-              decoration: const InputDecoration(labelText: 'Naziv završnog rada'),
+              decoration: const InputDecoration(
+                labelText: 'Naziv završnog rada',
+              ),
               validator: (value) => value == null || value.trim().isEmpty
                   ? 'Unesi naziv završnog rada.'
                   : null,
@@ -492,7 +607,8 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
   }
 }
 
-class _Metric extends StatelessWidget {//prikazuje metriku sa vrednošću i labelom
+class _Metric extends StatelessWidget {
+  //prikazuje metriku sa vrednošću i labelom
   const _Metric({required this.value, required this.label});
 
   final String value;
@@ -506,10 +622,15 @@ class _Metric extends StatelessWidget {//prikazuje metriku sa vrednošću i labe
         color: SatisPalette.surface,
         borderRadius: BorderRadius.circular(18),
       ),
-      child: Column(//za prikazivanje vrednosti i labela u metriki
+      child: Column(
+        //za prikazivanje vrednosti i labela u metriki
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(value, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontFamily: 'Geist Mono', fontSize: 21)),
+          Text(
+            value,
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontFamily: 'Geist Mono', fontSize: 21),
+          ),
           const SizedBox(height: 3),
           Text(label, style: Theme.of(context).textTheme.bodySmall),
         ],
@@ -518,7 +639,8 @@ class _Metric extends StatelessWidget {//prikazuje metriku sa vrednošću i labe
   }
 }
 
-class _StatusPanel extends StatelessWidget {//prikazuje status rada sa informacijama o planu i roku
+class _StatusPanel extends StatelessWidget {
+  //prikazuje status rada sa informacijama o planu i roku
   const _StatusPanel();
 
   @override
@@ -533,21 +655,38 @@ class _StatusPanel extends StatelessWidget {//prikazuje status rada sa informaci
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Status rada', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: SatisPalette.ink)),
+          Text(
+            'Status rada',
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: SatisPalette.ink),
+          ),
           const SizedBox(height: 5),
-          Text('U planu', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 20)),
+          Text(
+            'U planu',
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontSize: 20),
+          ),
           const SizedBox(height: 4),
-          Text('Rok 14. decembar · bez kašnjenja', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: SatisPalette.ink)),
+          Text(
+            'Rok 14. decembar · bez kašnjenja',
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: SatisPalette.ink),
+          ),
         ],
       ),
     );
   }
 }
 
-class _NextStepPanel extends StatelessWidget { //prikazuje sledeći korak sa informacijama o obavezama i linkom za otvaranje poglavlja
-  const _NextStepPanel({required this.onTap});
+class _NextStepPanel extends StatelessWidget {
+  //prikazuje sledeći korak sa informacijama o obavezama i linkom za otvaranje poglavlja
+  const _NextStepPanel({
+    required this.onTap,
+    this.title = '3 obavezne izmene u poglavlju Rezultati',
+  });
 
   final VoidCallback onTap;
+  final String title;
 
   @override
   Widget build(BuildContext context) {
@@ -562,11 +701,19 @@ class _NextStepPanel extends StatelessWidget { //prikazuje sledeći korak sa inf
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Sledeći korak', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: SatisPalette.ink)),
+              Text(
+                'Sledeći korak',
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: SatisPalette.ink),
+              ),
               const SizedBox(height: 5),
-              Text('3 obavezne izmene u poglavlju Rezultati', style: Theme.of(context).textTheme.titleMedium),
+              Text(title, style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 10),
-              Text('Otvori poglavlje  →', style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+              Text(
+                'Otvori poglavlje  →',
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(fontWeight: FontWeight.w600),
+              ),
             ],
           ),
         ),
@@ -575,8 +722,13 @@ class _NextStepPanel extends StatelessWidget { //prikazuje sledeći korak sa inf
   }
 }
 
-class _ChapterRow extends StatelessWidget {//prikazuje red sa informacijama o poglavlju, uključujući naziv, napredak i status zatvorenosti
-  const _ChapterRow({required this.name, required this.progress, this.closed = false});
+class _ChapterRow extends StatelessWidget {
+  //prikazuje red sa informacijama o poglavlju, uključujući naziv, napredak i status zatvorenosti
+  const _ChapterRow({
+    required this.name,
+    required this.progress,
+    this.closed = false,
+  });
 
   final String name;
   final String progress;
@@ -584,7 +736,9 @@ class _ChapterRow extends StatelessWidget {//prikazuje red sa informacijama o po
 
   @override
   Widget build(BuildContext context) {
-    final background = closed ? SatisPalette.closedBackground : SatisPalette.surface;
+    final background = closed
+        ? SatisPalette.closedBackground
+        : SatisPalette.surface;
     final foreground = closed ? SatisPalette.closedText : SatisPalette.ink;
 
     return Container(
@@ -601,8 +755,18 @@ class _ChapterRow extends StatelessWidget {//prikazuje red sa informacijama o po
             size: 20,
           ),
           const SizedBox(width: 12),
-          Expanded(child: Text(name, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: foreground))),
-          Text(progress, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: foreground)),
+          Expanded(
+            child: Text(
+              name,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: foreground),
+            ),
+          ),
+          Text(
+            progress,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: foreground),
+          ),
         ],
       ),
     );
