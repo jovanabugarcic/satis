@@ -16,7 +16,6 @@ class ThesisChapterTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final criteria = chapter.criteria.length;
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ExpansionTile(
@@ -28,11 +27,7 @@ class ThesisChapterTile extends StatelessWidget {
           color: chapter.isClosed ? SatisPalette.closedText : SatisPalette.ink,
         ),
         title: Text(chapter.title),
-        subtitle: Text(
-          criteria == 0
-              ? chapter.progressLabel
-              : '${chapter.progressLabel} · ${chapter.fulfilledCriteria}/$criteria kriterijuma',
-        ),
+        subtitle: Text(chapter.summaryLabel),
         childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
         children: [child],
@@ -41,51 +36,35 @@ class ThesisChapterTile extends StatelessWidget {
   }
 }
 
-class CriteriaAgreementPanel extends StatelessWidget {
-  const CriteriaAgreementPanel({
+class MentorCriteriaPanel extends StatelessWidget {
+  const MentorCriteriaPanel({
     required this.chapter,
-    required this.participant,
-    required this.onPropose,
-    required this.onConfirm,
+    required this.onSave,
     super.key,
   });
 
   final ThesisChapter chapter;
-  final ThesisParticipant participant;
-  final bool Function(List<String>) onPropose;
-  final bool Function(List<String>) onConfirm;
+  final bool Function(List<String>) onSave;
 
-  void _showResult(BuildContext context, bool saved, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(saved ? message : 'Dogovor nije sačuvan.')),
-    );
-  }
-
-  Future<void> _propose(BuildContext context) async {
-    final draft = await showDialog<List<String>>(
+  Future<void> _editCriteria(BuildContext context) async {
+    final criteria = await showDialog<List<String>>(
       context: context,
       builder: (_) => _CriteriaDialog(criteria: chapter.criteria),
     );
-    if (draft == null || !context.mounted) return;
-    _showResult(context, onPropose(draft), 'Predlog kriterijuma je poslat.');
+    if (criteria == null || !context.mounted) return;
+    final saved = onSave(criteria);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          saved ? 'Kriterijumi su sačuvani.' : 'Kriterijumi nisu sačuvani.',
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    final criteria = chapter.criteria;
-    final author = chapter.proposedBy;
-    if (criteria.isEmpty && !chapter.canEditCriteria) {
-      return const SizedBox.shrink();
-    }
-
-    final description = switch ((chapter.criteriaConfirmed, author)) {
-      (true, _) => 'Dogovor potvrđen',
-      (_, ThesisParticipant.student) => 'Student je predložio kriterijume',
-      (_, ThesisParticipant.mentor) => 'Mentor je predložio kriterijume',
-      _ => 'Dogovorite 3–5 merljivih kriterijuma pre prve predaje.',
-    };
-
     return Container(
       padding: const EdgeInsets.all(12),
       margin: const EdgeInsets.only(bottom: 12),
@@ -98,42 +77,27 @@ class CriteriaAgreementPanel extends StatelessWidget {
         children: [
           Text('Kriterijumi za završetak', style: theme.titleSmall),
           const SizedBox(height: 4),
-          Text(description, style: theme.bodySmall),
-          for (final criterion in criteria)
+          Text(
+            chapter.hasCriteria
+                ? 'Kriterijumi su dostupni studentu.'
+                : 'Postavi 3–5 merljivih kriterijuma pre prve predaje.',
+            style: theme.bodySmall,
+          ),
+          for (final criterion in chapter.criteria)
             ListTile(
               contentPadding: EdgeInsets.zero,
               dense: true,
-              leading: Icon(
-                chapter.latestCriterionResults[criterion] == true
-                    ? Icons.check_circle_outline
-                    : Icons.circle_outlined,
-                size: 18,
-              ),
+              leading: const Icon(Icons.circle_outlined, size: 18),
               title: Text(criterion),
             ),
-          if (chapter.canEditCriteria)
-            Wrap(
-              spacing: 8,
-              children: [
-                TextButton(
-                  onPressed: () => _propose(context),
-                  child: Text(
-                    criteria.isEmpty
-                        ? 'Predloži kriterijume'
-                        : 'Predloži izmene',
-                  ),
-                ),
-                if (chapter.awaitsConfirmationFrom(participant))
-                  FilledButton.tonal(
-                    onPressed: () => _showResult(
-                      context,
-                      onConfirm(criteria),
-                      'Kriterijumi su potvrđeni.',
-                    ),
-                    child: const Text('Potvrdi kriterijume'),
-                  ),
-              ],
+          TextButton(
+            onPressed: () => _editCriteria(context),
+            child: Text(
+              chapter.hasCriteria
+                  ? 'Izmeni kriterijume'
+                  : 'Postavi kriterijume',
             ),
+          ),
         ],
       ),
     );
@@ -175,7 +139,7 @@ class _CriteriaDialogState extends State<_CriteriaDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       scrollable: true,
-      title: const Text('Predlog kriterijuma'),
+      title: const Text('Kriterijumi za završetak'),
       content: SizedBox(
         width: 420,
         child: Form(
@@ -219,8 +183,86 @@ class _CriteriaDialogState extends State<_CriteriaDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Otkaži'),
         ),
-        FilledButton(onPressed: _save, child: const Text('Pošalji predlog')),
+        FilledButton(
+          onPressed: _save,
+          child: const Text('Sačuvaj kriterijume'),
+        ),
       ],
+    );
+  }
+}
+
+class CriterionTaskTile extends StatelessWidget {
+  const CriterionTaskTile({
+    required this.task,
+    this.onOpen,
+    this.onMark,
+    super.key,
+  });
+
+  final CriterionTask task;
+  final VoidCallback? onOpen;
+  final ValueChanged<bool>? onMark;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = task.status;
+    final done = status == CriterionTaskStatus.reported;
+    final approved = status == CriterionTaskStatus.approved;
+    final needsChanges =
+        status == CriterionTaskStatus.changesRequested ||
+        status == CriterionTaskStatus.discuss;
+    final marker = onMark;
+    final contextLabel = [
+      task.chapter.title,
+      if (task.version case final version?) 'Verzija $version',
+    ].join(' · ');
+    final theme = Theme.of(context).textTheme;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 6),
+      color: needsChanges
+          ? SatisPalette.requiredBackground
+          : SatisPalette.surface,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ListTile(
+            leading: Icon(
+              approved || done
+                  ? Icons.check_circle_outline
+                  : needsChanges
+                  ? Icons.edit_note
+                  : Icons.circle_outlined,
+              color: approved || done
+                  ? SatisPalette.closedText
+                  : needsChanges
+                  ? SatisPalette.requiredText
+                  : SatisPalette.mutedText,
+            ),
+            title: Text(task.criterion),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (onOpen != null) Text(contextLabel),
+                if (task.note case final note?) Text(note),
+                Text(status.label, style: theme.bodySmall),
+              ],
+            ),
+            trailing: onOpen != null ? const Icon(Icons.chevron_right) : null,
+            onTap: onOpen,
+          ),
+          if (marker != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 12, bottom: 6),
+              child: TextButton.icon(
+                onPressed: () => marker(!done),
+                icon: Icon(done ? Icons.undo : Icons.check_circle_outline),
+                label: Text(done ? 'Poništi oznaku' : 'Označi kao urađeno'),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -230,17 +272,19 @@ class ThesisVersionFeedback extends StatelessWidget {
     required this.work,
     required this.chapter,
     required this.submission,
-    this.onMarkCorrection,
     this.onRespondToSuggestion,
+    this.onOpenPdfComment,
+    this.showCriteria = true,
     super.key,
   });
 
   final StudentWork work;
   final ThesisChapter chapter;
   final ThesisSubmission submission;
-  final void Function(String, bool)? onMarkCorrection;
+  final bool showCriteria;
   final void Function(MentorComment, SuggestionResponse?)?
   onRespondToSuggestion;
+  final ValueChanged<MentorComment>? onOpenPdfComment;
 
   @override
   Widget build(BuildContext context) {
@@ -249,14 +293,17 @@ class ThesisVersionFeedback extends StatelessWidget {
     final summaries = comments.where((comment) => comment.isReviewSummary);
     final notes = comments.where((comment) => !comment.isReviewSummary);
     final counts = {
-      ThesisFeedbackCategory.required: submission.correctionNotes.length,
+      if (showCriteria)
+        ThesisFeedbackCategory.required: submission.correctionNotes.length,
       for (final category in [
         ThesisFeedbackCategory.suggestion,
         ThesisFeedbackCategory.style,
       ])
         category: notes.where((note) => note.category == category).length,
     };
-    final isActiveRevision = chapter.canMarkCorrections(submission);
+    final needsNewVersion =
+        identical(chapter.latest, submission) &&
+        submission.status == ThesisSubmissionStatus.changesRequested;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -269,11 +316,11 @@ class ThesisVersionFeedback extends StatelessWidget {
                   ThesisFeedbackLabel(category: entry.key, count: entry.value),
             ],
           ),
-        if (isActiveRevision && submission.correctionNotes.isNotEmpty)
+        if (showCriteria &&
+            needsNewVersion &&
+            submission.correctionNotes.isNotEmpty)
           Text(
-            chapter.openCorrections == 0
-                ? 'Sve obavezne izmene su označene kao urađene.'
-                : 'Preostale obavezne izmene · ${chapter.openCorrections}',
+            'Preostale obavezne izmene · ${submission.correctionNotes.length}',
             style: theme.titleSmall,
           ),
         for (final comment in summaries.where(
@@ -283,11 +330,19 @@ class ThesisVersionFeedback extends StatelessWidget {
             comment: comment,
             showCategory: submission.criterionResults.isEmpty,
           ),
-        CriterionReviewResults(
-          submission: submission,
-          chapter: chapter,
-          onMarkCorrection: isActiveRevision ? onMarkCorrection : null,
-        ),
+        if (showCriteria)
+          CriterionReviewResults(submission: submission, chapter: chapter),
+        if (onOpenPdfComment case final openPdfComment?)
+          for (final comment in notes)
+            if (comment.pdfAnchor case final anchor?)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.mode_comment_outlined),
+                title: Text(comment.text),
+                subtitle: Text('PDF · Strana ${anchor.page}'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => openPdfComment(comment),
+              ),
         for (final category in [
           ThesisFeedbackCategory.suggestion,
           ThesisFeedbackCategory.style,
@@ -387,13 +442,11 @@ class CriterionReviewResults extends StatelessWidget {
   const CriterionReviewResults({
     required this.submission,
     required this.chapter,
-    this.onMarkCorrection,
     super.key,
   });
 
   final ThesisSubmission submission;
   final ThesisChapter chapter;
-  final void Function(String, bool)? onMarkCorrection;
 
   @override
   Widget build(BuildContext context) {
@@ -418,9 +471,6 @@ class CriterionReviewResults extends StatelessWidget {
                 criterion: entry.key,
                 note: note,
                 isDone: chapter.isCorrectionDone(submission.version, entry.key),
-                onChanged: onMarkCorrection == null
-                    ? null
-                    : (done) => onMarkCorrection!(entry.key, done),
               ),
             )
           else

@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import 'core/theme/satis_theme.dart';
 import 'navigation/satis_shell.dart';
 import 'screens/admin_dashboard_screen.dart';
-import 'screens/auth_form_screen.dart';
-import 'screens/guest_welcome_screen.dart';
-import 'screens/mentor_dashboard_screen.dart';
-import 'screens/results_demo_screen.dart';
+import 'screens/public/auth_form_screen.dart';
+import 'screens/public/guest_welcome_screen.dart';
+import 'screens/mentor/mentor_dashboard_screen.dart';
+import 'screens/public/results_demo_screen.dart';
 import 'services/demo_auth_service.dart';
 import 'services/demo_workspace.dart';
 import 'services/thesis_document_picker.dart';
@@ -83,6 +83,7 @@ class _SatisAppState extends State<SatisApp> {
   @override
   void dispose() {
     _workspace.dispose();
+    _auth.dispose();
     super.dispose();
   }
 
@@ -94,6 +95,7 @@ class _SatisAppState extends State<SatisApp> {
           key: ObjectKey(user),
           student: user,
           work: _workspace.studentWork(user)!,
+          auth: _auth,
           thesisDocumentPicker: widget.thesisDocumentPicker,
           workspace: _workspace,
           onExit: () => _confirmSignOut(context),

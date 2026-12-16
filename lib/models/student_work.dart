@@ -35,6 +35,7 @@ class MentorComment {
     this.submissionVersion,
     this.chapterId = 0,
     this.category,
+    this.pdfAnchor,
     this.isReviewSummary = false,
   });
 
@@ -44,8 +45,31 @@ class MentorComment {
   final int? submissionVersion;
   final int chapterId;
   final ThesisFeedbackCategory? category;
+  final PdfCommentAnchor? pdfAnchor;
   final bool isReviewSummary;
 }
+
+enum CriterionTaskStatus {
+  prepare('Za pripremu'),
+  awaitingReview('Čeka pregled mentora'),
+  changesRequested('Potrebna izmena'),
+  reported('Označeno kao urađeno'),
+  approved('Mentor potvrdio'),
+  discuss('Dogovor sa mentorom');
+
+  const CriterionTaskStatus(this.label);
+
+  final String label;
+}
+
+typedef CriterionTask = ({
+  ThesisChapter chapter,
+  String criterion,
+  String? note,
+  int? version,
+  CriterionTaskStatus status,
+  bool canMark,
+});
 
 class StudentWork extends ChangeNotifier {
   StudentWork();
@@ -62,8 +86,7 @@ class StudentWork extends ChangeNotifier {
             'Svaka hipoteza ima odgovarajući statistički test.',
             'Vrednosti u tekstu odgovaraju vrednostima u tabelama.',
             'Za ključna poređenja navedena je veličina efekta.',
-          ]
-          .._proposedBy = ThesisParticipant.student,
+          ],
       )
       .._chapters.add(ThesisChapter._(id: 2, title: 'Diskusija'))
       .._obligations.addAll([
@@ -96,8 +119,9 @@ class StudentWork extends ChangeNotifier {
   final List<Obligation> _obligations = [];
   final List<MentorComment> _comments = [];
   final Map<MentorComment, SuggestionResponse> _suggestionResponses = {};
+  final _seenChapterApprovals = <(int, int)>{};
   final List<ThesisChapter> _chapters = [
-    ThesisChapter._(id: 0, title: 'Završni rad', requiresAgreement: false),
+    ThesisChapter._(id: 0, title: 'Završni rad', requiresCriteria: false),
   ];
 
   String get title => _title;
@@ -111,12 +135,21 @@ class StudentWork extends ChangeNotifier {
   ThesisChapter? chapterById(int id) =>
       id >= 0 && id < _chapters.length ? _chapters[id] : null;
 
+  bool markChapterApprovalSeen(int chapterId, int version) {
+    final submission = chapterById(chapterId)?.submissionForVersion(version);
+    return submission?.status == ThesisSubmissionStatus.approved &&
+        _seenChapterApprovals.add((chapterId, version));
+  }
+
   Iterable<MentorComment> commentsFor(int chapterId, int version) =>
       _comments.where(
         (comment) =>
             comment.chapterId == chapterId &&
             comment.submissionVersion == version,
       );
+
+  Iterable<CriterionTask> get criterionTasks =>
+      chapters.expand((chapter) => chapter.criterionTasks);
 
   SuggestionResponse? suggestionResponseFor(MentorComment comment) =>
       _suggestionResponses[comment];
@@ -151,12 +184,11 @@ class StudentWork extends ChangeNotifier {
     required bool done,
   }) {
     final chapter = chapterById(chapterId);
-    final submission = chapter?.latest;
+    final review = chapter?._reviewWithReportableCorrections;
     if (chapter == null ||
-        submission == null ||
-        submission.version != version ||
-        !chapter.canMarkCorrections(submission) ||
-        !submission.correctionNotes.containsKey(criterion)) {
+        review == null ||
+        review.version != version ||
+        !review.correctionNotes.containsKey(criterion)) {
       return false;
     }
     final completions = chapter._completedCorrections.putIfAbsent(
@@ -185,14 +217,15 @@ class StudentWork extends ChangeNotifier {
     return true;
   }
 
-  bool proposeCriteria(
+  bool setCriteria(
     int chapterId,
     ThesisParticipant author,
     List<String> titles,
   ) {
     final chapter = chapterById(chapterId);
     final criteria = titles.map((title) => title.trim()).toList();
-    if (chapter == null ||
+    if (author != ThesisParticipant.mentor ||
+        chapter == null ||
         !chapter.canEditCriteria ||
         criteria.length < ThesisChapter.minCriteria ||
         criteria.length > ThesisChapter.maxCriteria ||
@@ -201,29 +234,7 @@ class StudentWork extends ChangeNotifier {
             criteria.length) {
       return false;
     }
-    chapter
-      .._criteria = List.unmodifiable(criteria)
-      .._proposedBy = author
-      .._criteriaConfirmed = false;
-    notifyListeners();
-    return true;
-  }
-
-  bool confirmCriteria(
-    int chapterId,
-    ThesisParticipant actor,
-    List<String> expectedCriteria,
-  ) {
-    final chapter = chapterById(chapterId);
-    if (chapter == null ||
-        !chapter.canEditCriteria ||
-        chapter.criteriaConfirmed ||
-        chapter.proposedBy == null ||
-        chapter.proposedBy == actor ||
-        !listEquals(chapter.criteria, expectedCriteria)) {
-      return false;
-    }
-    chapter._criteriaConfirmed = true;
+    chapter._criteria = List.unmodifiable(criteria);
     notifyListeners();
     return true;
   }
@@ -256,7 +267,9 @@ class StudentWork extends ChangeNotifier {
     required Uint8List pdfBytes,
   }) {
     final chapter = chapterById(chapterId);
-    if (chapter == null || chapter.submissionBlock != null) return false;
+    if (chapter == null || chapter.submissionBlockFor(pdfBytes) != null) {
+      return false;
+    }
     chapter._submissions.insert(
       0,
       ThesisSubmission(

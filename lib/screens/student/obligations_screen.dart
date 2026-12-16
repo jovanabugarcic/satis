@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../core/theme/satis_palette.dart';
-import '../models/student_work.dart';
+import '../../core/theme/satis_palette.dart';
+import '../../models/student_work.dart';
+import '../../widgets/chapter_review_widgets.dart';
 
 enum _ObligationFilter { all, active, completed }
 
@@ -24,11 +25,13 @@ String _formatDate(DateTime date) {
   return '${date.day}. ${monthNames[date.month - 1]}';
 }
 
-int _daysUntilDue(DateTime dueDate) => DateUtils.dateOnly(dueDate)
-    .difference(DateUtils.dateOnly(DateTime.now()))//zanemaruje vreme i računa razliku u danima između datuma dospeća i trenutnog datuma, vraća broj dana do dospeća, može biti negativan ako je rok prošao
-    .inDays;
+int _daysUntilDue(DateTime dueDate) =>
+    DateUtils.dateOnly(dueDate)
+        .difference(DateUtils.dateOnly(DateTime.now())) //zanemaruje vreme i računa razliku u danima između datuma dospeća i trenutnog datuma, vraća broj dana do dospeća, može biti negativan ako je rok prošao
+        .inDays;
 
-String _deadlineLabel(DateTime dueDate, {required bool isCompleted}) {//prikazuje tekstualni opis roka, zavisno od toga da li je obaveza završena ili koliko dana je preostalo do roka
+String _deadlineLabel(DateTime dueDate, {required bool isCompleted}) {
+  //prikazuje tekstualni opis roka, zavisno od toga da li je obaveza završena ili koliko dana je preostalo do roka
   if (isCompleted) return 'Završeno';
 
   final days = _daysUntilDue(dueDate);
@@ -50,22 +53,24 @@ Color _deadlineColor(DateTime dueDate, {required bool isCompleted}) {
   return SatisPalette.mutedText;
 }
 
-class ObligationsScreen extends StatefulWidget { //stanje se menja po oznacavanju obaveza
+class ObligationsScreen extends StatefulWidget {
+  //stanje se menja po oznacavanju obaveza
   const ObligationsScreen({
     required this.work,
-    required this.bottomNavigationBar,
+    required this.onOpenTask,
     super.key,
   });
 
   final StudentWork work;
-  final Widget bottomNavigationBar;
+  final ValueChanged<CriterionTask> onOpenTask;
 
   @override
   State<ObligationsScreen> createState() => _ObligationsScreenState();
 }
 
-class _ObligationsScreenState extends State<ObligationsScreen> { 
-  _ObligationFilter _selectedFilter = _ObligationFilter.all; //pamti trenutno izabran filter, inicijalno je izabran filter sve
+class _ObligationsScreenState extends State<ObligationsScreen> {
+  _ObligationFilter _selectedFilter = _ObligationFilter
+      .all; //pamti trenutno izabran filter, inicijalno je izabran filter sve
 
   static const _categories = [
     'Pisanje',
@@ -80,9 +85,11 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
   int get _completedCount => //prebrojava zavrsene zadatke
       _obligations.where((obligation) => obligation.isCompleted).length;
 
-  int get _activeCount => _obligations.length - _completedCount; //broji aktivne obaveze
+  int get _activeCount =>
+      _obligations.length - _completedCount; //broji aktivne obaveze
 
-  List<Obligation> get _filteredObligations { //vraca listu obaveza za odgovarajuci filter
+  List<Obligation> get _filteredObligations {
+    //vraca listu obaveza za odgovarajuci filter
     List<Obligation> filteredObligations;
 
     switch (_selectedFilter) {
@@ -102,7 +109,7 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
     }
 
     filteredObligations.sort((first, second) {
-      if (first.isCompleted != second.isCompleted) { 
+      if (first.isCompleted != second.isCompleted) {
         return first.isCompleted ? 1 : -1; //vraca 1 ako je prva obaveza zavrsena, -1 ako nije, tako da zavrsene obaveze idu na kraj liste
       }
       return first.dueDate.compareTo(second.dueDate); //sortira obaveze po roku, tako da obaveze sa skorijim rokom dolaze pre onih sa kasnijim rokom
@@ -111,7 +118,8 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
     return filteredObligations;
   }
 
-  void _selectFilter(_ObligationFilter filter) { //menja trenutno izabrani filter i ekran se ponovo renderuje
+  void _selectFilter(_ObligationFilter filter) {
+    //menja trenutno izabrani filter i ekran se ponovo renderuje
     setState(() {
       _selectedFilter = filter;
     });
@@ -124,7 +132,8 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
     );
   }
 
-  Future<void> _confirmDeleteObligation(Obligation obligation) async { //metoda za brisanje obaveze
+  Future<void> _confirmDeleteObligation(Obligation obligation) async {
+    //metoda za brisanje obaveze
     final shouldDelete = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -148,7 +157,8 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
     widget.work.removeObligation(obligation);
   }
 
-  Future<void> _showObligationDialog({Obligation? obligation}) async { //Future<void> znači da metoda obavlja posao koji traje neko vreme, ali na kraju ne vraća vrednost pozivaocu.
+  Future<void> _showObligationDialog({Obligation? obligation}) async {
+    //Future<void> znači da metoda obavlja posao koji traje neko vreme, ali na kraju ne vraća vrednost pozivaocu.
     final changedObligation = await showDialog<Obligation>(
       context: context,
       builder: (context) => _ObligationFormDialog(
@@ -171,106 +181,104 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
     final textTheme = Theme.of(context).textTheme;
     final filteredObligations = _filteredObligations;
 
-    return Scaffold(
-      bottomNavigationBar: widget.bottomNavigationBar,
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showObligationDialog(),
-        icon: const Icon(Icons.add),
-        label: const Text('Nova obaveza'),
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 96),
-          children: [
-            Text('Obaveze', style: textTheme.headlineSmall),
-            const SizedBox(height: 6),
-            Text(
-              'Prati sledeće korake na putu do završnog rada.',
-              style: textTheme.bodyMedium?.copyWith(
-                color: SatisPalette.mutedText,
-              ),
-            ),
-            const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: SatisPalette.sage,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.check_circle_outline, size: 28),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      '$_completedCount od ${_obligations.length} obaveza završeno',
-                      style: textTheme.titleMedium,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            Text('Tvoj plan', style: textTheme.titleMedium),
-            const SizedBox(height: 10),
-            Wrap( //mogu da predju u novi red ako nema dovoljno prostora, prikazuje filtere za obaveze
-              spacing: 8,
-              children: [
-                ChoiceChip(
-                  label: Text('Sve (${_obligations.length})'),
-                  selected: _selectedFilter == _ObligationFilter.all,
-                  onSelected: (_) => _selectFilter(_ObligationFilter.all),
+    final criteria = widget.work.criterionTasks.toList();
+    final pending = criteria.where(
+      (task) => task.status != CriterionTaskStatus.approved,
+    );
+    final approved = criteria.where(
+      (task) => task.status == CriterionTaskStatus.approved,
+    );
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      children: [
+        Text('Moje obaveze', style: textTheme.headlineSmall),
+        const SizedBox(height: 16),
+        Text('Obaveze iz rada', style: textTheme.titleMedium),
+        const SizedBox(height: 8),
+        if (criteria.isEmpty)
+          const Text('Kriterijumi se pojavljuju ovde čim ih mentor postavi.'),
+        for (final task in pending)
+          CriterionTaskTile(task: task, onOpen: () => widget.onOpenTask(task)),
+        if (approved.isNotEmpty)
+          ExpansionTile(
+            title: Text('Mentor potvrdio (${approved.length})'),
+            tilePadding: EdgeInsets.zero,
+            children: [
+              for (final task in approved)
+                CriterionTaskTile(
+                  task: task,
+                  onOpen: () => widget.onOpenTask(task),
                 ),
-                ChoiceChip(
-                  label: Text('Aktivne ($_activeCount)'),
-                  selected: _selectedFilter == _ObligationFilter.active,
-                  onSelected: (_) => _selectFilter(_ObligationFilter.active),
-                ),
-                ChoiceChip(
-                  label: Text('Završene ($_completedCount)'),
-                  selected: _selectedFilter == _ObligationFilter.completed,
-                  onSelected: (_) =>
-                      _selectFilter(_ObligationFilter.completed),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            if (filteredObligations.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 28),
-                child: Center(
-                  child: Text(
-                    _selectedFilter == _ObligationFilter.completed
-                        ? 'Još nema završenih obaveza.'
-                        : 'Nema aktivnih obaveza.',
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: SatisPalette.mutedText,
-                    ),
-                  ),
-                ),
-              ),
-            for (final obligation in filteredObligations) ...[ //pravi jednu karticu za svaku vidljivu obavezu
-              _ObligationCard( //prikazuje karticu sa obavezom
-                obligation: obligation,
-                onChanged: (isCompleted) =>
-                    _setCompleted(obligation, isCompleted),
-                onEdit: () => _showObligationDialog(obligation: obligation),
-                onDelete: () => _confirmDeleteObligation(obligation),
-              ),
-              const SizedBox(height: 10),
             ],
+          ),
+        const SizedBox(height: 20),
+        Text('Lične obaveze', style: textTheme.titleMedium),
+        Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('$_completedCount od ${_obligations.length} obaveza završeno'),
+            TextButton.icon(
+              onPressed: () => _showObligationDialog(),
+              icon: const Icon(Icons.add),
+              label: const Text('Nova obaveza'),
+            ),
           ],
         ),
-      ),
+        Wrap(
+          //mogu da predju u novi red ako nema dovoljno prostora, prikazuje filtere za obaveze
+          spacing: 8,
+          children: [
+            ChoiceChip(
+              label: Text('Sve (${_obligations.length})'),
+              selected: _selectedFilter == _ObligationFilter.all,
+              onSelected: (_) => _selectFilter(_ObligationFilter.all),
+            ),
+            ChoiceChip(
+              label: Text('Aktivne ($_activeCount)'),
+              selected: _selectedFilter == _ObligationFilter.active,
+              onSelected: (_) => _selectFilter(_ObligationFilter.active),
+            ),
+            ChoiceChip(
+              label: Text('Završene ($_completedCount)'),
+              selected: _selectedFilter == _ObligationFilter.completed,
+              onSelected: (_) => _selectFilter(_ObligationFilter.completed),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (filteredObligations.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 28),
+            child: Center(
+              child: Text(
+                _selectedFilter == _ObligationFilter.completed
+                    ? 'Još nema završenih obaveza.'
+                    : 'Nema aktivnih obaveza.',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: SatisPalette.mutedText,
+                ),
+              ),
+            ),
+          ),
+        for (final obligation in filteredObligations) ...[
+          //pravi jednu karticu za svaku vidljivu obavezu
+          _ObligationCard(
+            //prikazuje karticu sa obavezom
+            obligation: obligation,
+            onChanged: (isCompleted) => _setCompleted(obligation, isCompleted),
+            onEdit: () => _showObligationDialog(obligation: obligation),
+            onDelete: () => _confirmDeleteObligation(obligation),
+          ),
+          const SizedBox(height: 10),
+        ],
+      ],
     );
   }
 }
 
 class _ObligationFormDialog extends StatefulWidget {
-  const _ObligationFormDialog({
-    required this.categories,
-    this.obligation,
-  });
+  const _ObligationFormDialog({required this.categories, this.obligation});
 
   final List<String> categories;
   final Obligation? obligation;
@@ -280,15 +288,19 @@ class _ObligationFormDialog extends StatefulWidget {
 }
 
 class _ObligationFormDialogState extends State<_ObligationFormDialog> {
-  final _formKey = GlobalKey<FormState>();//kontroler forme, koristi se za validaciju i cuvanje stanja forme
-  late final TextEditingController _titleController;//kontroler teksta za naziv obaveze, koristi se za čitanje i postavljanje vrednosti u polju za unos teksta
+  final _formKey =
+      GlobalKey<
+        FormState
+      >(); //kontroler forme, koristi se za validaciju i cuvanje stanja forme
+  late final TextEditingController _titleController; //kontroler teksta za naziv obaveze, koristi se za čitanje i postavljanje vrednosti u polju za unos teksta
   late String _selectedCategory;
   late DateTime _selectedDate;
 
   bool get _isEditing => widget.obligation != null;
 
   @override
-  void initState() { //postavlja pocetne vrednosti za kontroler teksta, izabranu kategoriju i datum, na osnovu prosledjene obaveze ili podrazumevanih vrednosti
+  void initState() {
+    //postavlja pocetne vrednosti za kontroler teksta, izabranu kategoriju i datum, na osnovu prosledjene obaveze ili podrazumevanih vrednosti
     super.initState();
     _titleController = TextEditingController(
       text: widget.obligation?.title ?? '',
@@ -306,13 +318,12 @@ class _ObligationFormDialogState extends State<_ObligationFormDialog> {
   }
 
   void _cancel() {
-    FocusScope.of(context).unfocus();//unfocus() sklanja fokus sa polja i pokreće zatvaranje tastature
-    Navigator.of(context).pop();// Navigator.pop() zatvara dijalog bez rezultata, pa prethodna metoda dobija null
-  } 
-  
+    FocusScope.of(context).unfocus(); //unfocus() sklanja fokus sa polja i pokreće zatvaranje tastature
+    Navigator.of(context).pop(); // Navigator.pop() zatvara dijalog bez rezultata, pa prethodna metoda dobija null
+  }
 
   void _save() {
-    if (!(_formKey.currentState?.validate() ?? false)) return; //provera naziva obaveze
+    if (!(_formKey.currentState?.validate() ?? false)) return;
 
     FocusScope.of(context).unfocus();
     Navigator.of(context).pop(
@@ -379,7 +390,7 @@ class _ObligationFormDialogState extends State<_ObligationFormDialog> {
                       child: Text(category),
                     ),
                   )
-                  .toList(),//dodaje sve kategorije u padajuci meni
+                  .toList(), //dodaje sve kategorije u padajuci meni
               onChanged: (category) {
                 if (category == null) return;
                 setState(() {
@@ -400,13 +411,10 @@ class _ObligationFormDialogState extends State<_ObligationFormDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: _cancel,
-          child: const Text('Otkaži'),
-        ),
+        TextButton(onPressed: _cancel, child: const Text('Otkaži')),
         FilledButton(
           onPressed: _save,
-          child: Text(_isEditing ? 'Sačuvaj' : 'Dodaj'),//prikazuje dugme za dodavanje ili cuvanje obaveze, u zavisnosti od toga da li je u pitanju nova ili izmenjena obaveza
+          child: Text(_isEditing ? 'Sačuvaj' : 'Dodaj'), //prikazuje dugme za dodavanje ili cuvanje obaveze, u zavisnosti od toga da li je u pitanju nova ili izmenjena obaveza
         ),
       ],
     );
@@ -442,7 +450,9 @@ class _ObligationCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: isCompleted ? SatisPalette.closedBackground : SatisPalette.surface,
+        color: isCompleted
+            ? SatisPalette.closedBackground
+            : SatisPalette.surface,
         borderRadius: BorderRadius.circular(18),
       ),
       child: Row(

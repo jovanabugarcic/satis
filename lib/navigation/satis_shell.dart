@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/satis_palette.dart';
 import '../models/student_work.dart';
-import '../screens/notifications_screen.dart';
-import '../screens/obligations_screen.dart';
-import '../screens/student_dashboard_screen.dart';
+import '../screens/student/mentor_directory_screen.dart';
+import '../screens/shared/notifications_screen.dart';
+import '../screens/student/obligations_screen.dart';
+import '../screens/student/student_chapter_screen.dart';
+import '../screens/student/student_chapters_screen.dart';
+import '../screens/student/student_dashboard_screen.dart';
 import '../services/demo_auth_service.dart';
 import '../services/demo_workspace.dart';
 import '../services/thesis_document_picker.dart';
@@ -14,6 +17,7 @@ class SatisShell extends StatefulWidget {
     required this.work,
     required this.onExit,
     required this.student,
+    required this.auth,
     required this.thesisDocumentPicker,
     required this.workspace,
     super.key,
@@ -22,6 +26,7 @@ class SatisShell extends StatefulWidget {
   final StudentWork work;
   final VoidCallback onExit;
   final DemoUser student;
+  final DemoAuthService auth;
   final ThesisDocumentPicker thesisDocumentPicker;
   final DemoWorkspace workspace;
 
@@ -29,70 +34,57 @@ class SatisShell extends StatefulWidget {
   State<SatisShell> createState() => _SatisShellState();
 }
 
+enum _StudentTab { overview, chapters, obligations }
+
 class _SatisShellState extends State<SatisShell> {
-  int _selectedIndex = 0;
+  _StudentTab _selectedTab = _StudentTab.overview;
 
-  static const _destinations = [
-    (
-      icon: Icons.dashboard_outlined,
-      selectedIcon: Icons.dashboard,
-      label: 'Pregled',
-    ),
-    (
-      icon: Icons.checklist_outlined,
-      selectedIcon: Icons.checklist,
-      label: 'Obaveze',
-    ),
-    (
-      icon: Icons.notifications_outlined,
-      selectedIcon: Icons.notifications,
-      label: 'Obaveštenja',
-    ),
-  ];
+  void _openChapter(ThesisChapter chapter, {int? version}) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => StudentChapterScreen(
+          work: widget.work,
+          chapter: chapter,
+          student: widget.student,
+          workspace: widget.workspace,
+          pickDocument: widget.thesisDocumentPicker,
+          focusedVersion: version,
+        ),
+      ),
+    );
+  }
 
-  Widget _buildBottomNavigationBar(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Material(
-        color: SatisPalette.surface,
-        elevation: 8,
-        child: SizedBox(
-          height: 68,
-          child: Row(
-            children: List.generate(_destinations.length, (index) {
-              final destination = _destinations[index];
-              final selected = _selectedIndex == index;
-              return Expanded(
-                child: InkWell(
-                  onTap: () => setState(() => _selectedIndex = index),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        selected ? destination.selectedIcon : destination.icon,
-                        color: selected
-                            ? SatisPalette.ink
-                            : SatisPalette.mutedText,
-                        size: 23,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        destination.label,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: selected
-                              ? SatisPalette.ink
-                              : SatisPalette.mutedText,
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-          ),
+  void _openVersion(ThesisChapter chapter, int version) {
+    final isApprovedChapter =
+        chapter.id != 0 &&
+        chapter.isClosed &&
+        chapter.latest?.version == version;
+    _openChapter(chapter, version: isApprovedChapter ? null : version);
+  }
+
+  void _openTask(CriterionTask task) {
+    final chapter = task.chapter;
+    _openChapter(chapter, version: chapter.id == 0 ? task.version : null);
+  }
+
+  void _openMentors() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            MentorDirectoryScreen(auth: widget.auth, student: widget.student),
+      ),
+    );
+  }
+
+  void _openNotifications() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => NotificationsScreen(
+          auth: widget.auth,
+          recipient: widget.student,
+          work: widget.work,
+          onOpenVersion: _openVersion,
+          onOpenMentorshipNotification: (_) => _openMentors(),
         ),
       ),
     );
@@ -100,39 +92,86 @@ class _SatisShellState extends State<SatisShell> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.work,
-      builder: (context, _) {
-        final navigationBar = _buildBottomNavigationBar(context);
-        final pages = [
-          StudentDashboardScreen(
-            work: widget.work,
-            student: widget.student,
-            workspace: widget.workspace,
-            thesisDocumentPicker: widget.thesisDocumentPicker,
-            onExit: widget.onExit,
-            onOpenNotifications: () => setState(() => _selectedIndex = 2),
-            onOpenObligations: () => setState(() => _selectedIndex = 1),
-            bottomNavigationBar: navigationBar,
-          ),
-          ObligationsScreen(
-            work: widget.work,
-            bottomNavigationBar: navigationBar,
-          ),
-          NotificationsScreen(
-            work: widget.work,
-            bottomNavigationBar: navigationBar,
-          ),
-        ];
-        return IndexedStack(
-          index: _selectedIndex,
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // Only the active Scaffold participates in route animations.
-            for (final (index, page) in pages.indexed)
-              HeroMode(enabled: index == _selectedIndex, child: page),
+            const Icon(Icons.check_circle_outline, color: SatisPalette.ink),
+            const SizedBox(width: 8),
+            Text(
+              'satis',
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontSize: 22, letterSpacing: -0.8),
+            ),
           ],
-        );
-      },
+        ),
+        actions: [
+          NotificationsButton(
+            auth: widget.auth,
+            recipient: widget.student,
+            onPressed: _openNotifications,
+          ),
+          IconButton(
+            onPressed: widget.onExit,
+            tooltip: 'Odjavi se',
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        height: 68,
+        backgroundColor: SatisPalette.surface,
+        indicatorColor: SatisPalette.closedBackground,
+        selectedIndex: _selectedTab.index,
+        onDestinationSelected: (index) =>
+            setState(() => _selectedTab = _StudentTab.values[index]),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard),
+            label: 'Pregled',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.article_outlined),
+            selectedIcon: Icon(Icons.article),
+            label: 'Rad',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.checklist_outlined),
+            selectedIcon: Icon(Icons.checklist),
+            label: 'Obaveze',
+          ),
+        ],
+      ),
+      body: ListenableBuilder(
+        listenable: Listenable.merge([widget.work, widget.auth]),
+        builder: (context, _) {
+          return IndexedStack(
+            index: _selectedTab.index,
+            children: [
+              StudentDashboardScreen(
+                work: widget.work,
+                studentName: widget.student.name,
+                mentorName: widget.workspace
+                    .mentorForStudent(widget.student)
+                    ?.name,
+                onOpenMentors: _openMentors,
+                onOpenChapter: _openChapter,
+                onOpenChapters: () =>
+                    setState(() => _selectedTab = _StudentTab.chapters),
+              ),
+              StudentChaptersScreen(
+                work: widget.work,
+                student: widget.student,
+                workspace: widget.workspace,
+                onOpenChapter: _openChapter,
+              ),
+              ObligationsScreen(work: widget.work, onOpenTask: _openTask),
+            ],
+          );
+        },
+      ),
     );
   }
 }

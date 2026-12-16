@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+import 'dart:typed_data'; //za cuvanje pdf fajla u obliku bajtova
 
 import '../models/student_work.dart';
 import '../models/thesis_submission.dart';
@@ -24,6 +24,11 @@ class DemoWorkspace {
 
   DemoUser? mentorForStudent(DemoUser student) => _auth.assignedMentor(student);
 
+  String? thesisTitleForMentorRequest(DemoUser mentor, DemoUser student) {
+    if (!_auth.hasPendingMentorRequest(mentor, student)) return null;
+    return _workByEmail[student.email]?.title;
+  }
+
   bool markCorrection(
     DemoUser student, {
     required int chapterId,
@@ -48,35 +53,17 @@ class DemoWorkspace {
   bool addChapter(DemoUser student, String title) =>
       studentWork(student)?.addChapter(title) ?? false;
 
-  bool proposeCriteria(
-    DemoUser actor,
+  bool setCriteria(
+    DemoUser mentor,
     DemoUser student,
     int chapterId,
     List<String> titles,
   ) {
-    final (work, participant) = _criteriaAccess(actor, student);
-    return work?.proposeCriteria(chapterId, participant, titles) ?? false;
-  }
-
-  bool confirmCriteria(
-    DemoUser actor,
-    DemoUser student,
-    int chapterId,
-    List<String> expectedCriteria,
-  ) {
-    final (work, participant) = _criteriaAccess(actor, student);
-    return work?.confirmCriteria(chapterId, participant, expectedCriteria) ??
+    return assignedWork(
+          mentor,
+          student,
+        )?.setCriteria(chapterId, ThesisParticipant.mentor, titles) ??
         false;
-  }
-
-  (StudentWork?, ThesisParticipant) _criteriaAccess(
-    DemoUser actor,
-    DemoUser student,
-  ) {
-    if (identical(actor, student)) {
-      return (studentWork(actor), ThesisParticipant.student);
-    }
-    return (assignedWork(actor, student), ThesisParticipant.mentor);
   }
 
   bool addMentorComment(DemoUser mentor, DemoUser student, String text) {
@@ -89,6 +76,41 @@ class DemoWorkspace {
         authorName: mentor.name,
         text: message,
         createdAt: DateTime.now(),
+      ),
+    );
+    return true;
+  }
+
+  bool addPdfComment(
+    DemoUser mentor,
+    DemoUser student, {
+    required int chapterId,
+    required int version,
+    required PdfCommentAnchor anchor,
+    required String text,
+  }) {
+    final work = assignedWork(mentor, student);
+    final chapter = work?.chapterById(chapterId);
+    final submission = chapter?.latest;
+    final message = text.trim();
+    if (work == null ||
+        chapter == null ||
+        submission == null ||
+        submission.version != version ||
+        !chapter.canReview(submission) ||
+        !anchor.isValid ||
+        message.isEmpty) {
+      return false;
+    }
+
+    work.addComment(
+      MentorComment(
+        authorName: mentor.name,
+        text: message,
+        createdAt: DateTime.now(),
+        submissionVersion: version,
+        chapterId: chapterId,
+        pdfAnchor: anchor,
       ),
     );
     return true;

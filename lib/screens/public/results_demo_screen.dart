@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../core/theme/satis_palette.dart';
-import '../models/student_work.dart' show ThesisChapter;
-import '../models/thesis_submission.dart';
-import 'chapter_review_widgets.dart';
+import '../../core/theme/satis_palette.dart';
+import '../../models/student_work.dart' show ThesisChapter;
+import '../../models/thesis_submission.dart';
+import '../../widgets/chapter_review_widgets.dart';
 
 enum _DemoStep { criteria, feedback, closed }
 
@@ -26,12 +26,14 @@ class _ResultsDemoScreenState extends State<ResultsDemoScreen> {
   ];
 
   _DemoStep _step = _DemoStep.criteria;
+  bool _revisionSent = false;
   bool _correctionDone = false;
   SuggestionResponse? _response;
 
   void _restart() {
     setState(() {
       _step = _DemoStep.criteria;
+      _revisionSent = false;
       _correctionDone = false;
       _response = null;
     });
@@ -94,10 +96,10 @@ class _ResultsDemoScreenState extends State<ResultsDemoScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Dogovor o kriterijumima', style: theme.titleMedium),
+                Text('Kriterijumi za završetak', style: theme.titleMedium),
                 const SizedBox(height: 6),
                 const Text(
-                  'Student i mentor se dogovaraju šta treba ispuniti za zatvaranje poglavlja.',
+                  'Mentor postavlja kriterijume koji se automatski pojavljuju među obavezama studenta.',
                 ),
                 const SizedBox(height: 10),
                 for (final criterion in _criteria)
@@ -119,7 +121,7 @@ class _ResultsDemoScreenState extends State<ResultsDemoScreen> {
         const SizedBox(height: 16),
         FilledButton(
           onPressed: () => setState(() => _step = _DemoStep.feedback),
-          child: const Text('Potvrdi kriterijume'),
+          child: const Text('Pogledaj mentorski pregled'),
         ),
       ],
     );
@@ -132,7 +134,7 @@ class _ResultsDemoScreenState extends State<ResultsDemoScreen> {
         Text('Mentorski pregled', style: theme.titleMedium),
         const SizedBox(height: 4),
         Text(
-          'Krug revizije 1/${ThesisChapter.maxVersions} · ${_criteria.length - 1}/${_criteria.length} kriterijuma ispunjeno',
+          'Verzija 1 od ${ThesisChapter.maxVersions} · ${_criteria.length - 1}/${_criteria.length} kriterijuma ispunjeno',
           style: theme.bodySmall,
         ),
         const SizedBox(height: 10),
@@ -144,8 +146,18 @@ class _ResultsDemoScreenState extends State<ResultsDemoScreen> {
           criterion: _effectSizeCriterion,
           note: 'Uz rezultat t-testa navedi veličinu efekta.',
           isDone: _correctionDone,
-          onChanged: (done) => setState(() => _correctionDone = done),
+          onChanged: _revisionSent
+              ? (done) => setState(() => _correctionDone = done)
+              : null,
         ),
+        if (_revisionSent)
+          const Text('Probni PDF verzije 2 je poslat.')
+        else
+          OutlinedButton.icon(
+            onPressed: () => setState(() => _revisionSent = true),
+            icon: const Icon(Icons.upload_file_outlined),
+            label: const Text('Pošalji probni PDF verzije 2'),
+          ),
         const SizedBox(height: 12),
         Card(
           margin: EdgeInsets.zero,
@@ -172,7 +184,9 @@ class _ResultsDemoScreenState extends State<ResultsDemoScreen> {
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
             child: Text(
-              'Označi obaveznu izmenu kao urađenu da vidiš ishod. Predlog je opcioni.',
+              _revisionSent
+                  ? 'Označi obaveznu izmenu kao urađenu da vidiš ishod.'
+                  : 'Izmenu možeš da označiš kao urađenu nakon slanja probnog PDF-a.',
               style: theme.bodySmall,
             ),
           ),
@@ -210,9 +224,7 @@ class _ResultsDemoScreenState extends State<ResultsDemoScreen> {
                   '${_criteria.length}/${_criteria.length} kriterijuma ispunjeno',
                   style: theme.titleMedium,
                 ),
-                Text(
-                  'Mentor je potvrdio izmenu u krugu 2 od ${ThesisChapter.maxVersions}.',
-                ),
+                Text('Mentor je odobrio PDF u verziji 2.'),
                 if (_response case final response?) ...[
                   const SizedBox(height: 8),
                   Text('${response.label}.'),

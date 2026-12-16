@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../core/theme/satis_palette.dart';
+import '../../core/theme/satis_palette.dart';
 
 class GuestWelcomeScreen extends StatelessWidget {
   const GuestWelcomeScreen({

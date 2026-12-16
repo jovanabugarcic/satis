@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../core/theme/satis_palette.dart';
-import '../services/demo_auth_service.dart';
+import '../../core/theme/satis_palette.dart';
+import '../../services/demo_auth_service.dart';
 
 class AuthFormScreen extends StatefulWidget {
   const AuthFormScreen({
@@ -97,12 +97,6 @@ class _AuthFormScreenState extends State<AuthFormScreen> {
 
     if (!result.success) {
       _showMessage(result.message, success: false);
-      return;
-    }
-
-    if (_isRegistration) {
-      _switchMode();
-      _showMessage(result.message, success: true);
       return;
     }
 
